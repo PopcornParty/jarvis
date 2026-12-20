@@ -32,7 +32,7 @@
         <div class="side-divider"></div>
         <div class="section-label">CONNECTIONS</div>
         <div class="connection"><span class="connection-icon">⌘</span><span><b>GitHub</b><small>Repository integration</small></span><span class="connection-state" id="githubState">READY</span></div>
-        <div class="connection"><span class="connection-icon">▲</span><span><b>Vercel</b><small>Cloud deployment</small></span><span class="connection-state">HOST</span></div>
+        <div class="connection"><span class="connection-icon">▲</span><span><b>Cloudflare</b><small>Pages + Workers AI</small></span><span class="connection-state">HOST</span></div>
         <div class="side-bottom"><div class="core-card"><div class="core-orb"><i></i></div><b>JARVIS CORE</b><small id="coreMessage">Awaiting AI provider</small><div class="core-line"><span></span></div></div><small class="version">BUILD 0.1.0 · CLOUD EDITION</small></div>
       </aside>
 
@@ -48,7 +48,7 @@
         <div class="chat-wrap">
           <div class="chat-heading"><div><span class="live-mark"></span><b>COMMUNICATION CHANNEL</b></div><button id="clearChat" class="text-button">CLEAR SESSION ↗</button></div>
           <div class="messages" id="messages" aria-live="polite">
-            <div class="message assistant-message"><div class="avatar">J</div><div class="bubble-wrap"><span class="sender">JARVIS <small>· SYSTEM</small></span><div class="bubble">Good day. JARVIS interface initialised. My AI provider is not connected yet, but the command centre is ready. Once configured, we can enable conversation, memory and the coding agent.</div><span class="message-time">SYSTEM GREETING</span></div></div>
+            <div class="message assistant-message"><div class="avatar">J</div><div class="bubble-wrap"><span class="sender">JARVIS <small>· SYSTEM</small></span><div class="bubble">JARVIS online. My intelligence system is active. Research, repository engineering and persistent memory are being added as independently verified capabilities.</div><span class="message-time">SYSTEM GREETING</span></div></div>
           </div>
           <form id="chatForm" class="composer">
             <button type="button" class="composer-tool" id="voiceButton" title="Voice input" aria-label="Voice input">⌁</button>
@@ -80,7 +80,7 @@
     <footer class="footer"><span>J.A.R.V.I.S. <b>PERSONAL INTELLIGENCE SYSTEM</b></span><span>DESIGNED FOR THE NEXT STEP <i>◆</i></span></footer>
   </div>
 
-  <dialog id="settingsDialog" class="settings-dialog"><form method="dialog"><div class="dialog-head"><div><span class="eyebrow">SYSTEM CONFIGURATION</span><h2>Settings</h2></div><button class="icon-button" aria-label="Close">×</button></div><p>Provider configuration is managed securely in Vercel environment variables. Never paste secret keys into this interface or commit them to GitHub.</p><div class="setting-row"><span>Backend health</span><b id="healthValue">CHECKING</b></div><div class="setting-row"><span>AI provider</span><b id="providerValue">NOT CONFIGURED</b></div><div class="setting-row"><span>Deployment</span><b>VERCEL</b></div><a class="settings-link" href="https://github.com/PopcornParty/jarvis" target="_blank" rel="noreferrer">OPEN GITHUB REPOSITORY ↗</a></form></dialog>
+  <dialog id="settingsDialog" class="settings-dialog"><form method="dialog"><div class="dialog-head"><div><span class="eyebrow">SYSTEM CONFIGURATION</span><h2>Settings</h2></div><button class="icon-button" aria-label="Close">×</button></div><p>AI inference is managed through Cloudflare bindings. Never paste secret keys into this interface or commit them to GitHub.</p><div class="setting-row"><span>Backend health</span><b id="healthValue">CHECKING</b></div><div class="setting-row"><span>AI provider</span><b id="providerValue">NOT CONFIGURED</b></div><div class="setting-row"><span>Deployment</span><b>CLOUDFLARE PAGES</b></div><a class="settings-link" href="https://github.com/PopcornParty/jarvis" target="_blank" rel="noreferrer">OPEN GITHUB REPOSITORY ↗</a></form></dialog>
   <script src="/app.js" defer></script>
 </body>
 </html>
