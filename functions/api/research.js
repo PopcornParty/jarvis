@@ -7,12 +7,12 @@ export async function onRequestGet({request}) {
   const response=await fetch("https://html.duckduckgo.com/html/?q="+encodeURIComponent(q),{headers:{"User-Agent":"Mozilla/5.0 (compatible; JARVIS/1.0)","Accept":"text/html"}});
   if(!response.ok)return json({error:"The search provider is temporarily unavailable."},502);
   const html=await response.text(),results=[];
-  const anchorPattern=new RegExp('<a[^>]*class="result__a"[^>]*href="([^"]+)"[^>]*>([\\\\s\\\\S]*?)</a>',"g");
+  const anchorPattern=new RegExp('<a[^>]*class="result__a"[^>]*href="([^"]+)"[^>]*>([\\s\\S]*?)</a>',"g");
   for(const match of html.matchAll(anchorPattern)){
    let url=decode(match[1]);try{const parsed=new URL(url);if(parsed.hostname.includes("duckduckgo.com")&&parsed.searchParams.has("uddg"))url=parsed.searchParams.get("uddg")}catch{continue}
    if(!url.startsWith("https://")&&!url.startsWith("http://"))continue;
    const around=html.slice(match.index,match.index+1800);
-   const snippetMatch=around.match(new RegExp('class="result__snippet"[^>]*>([\\\\s\\\\S]*?)<'));
+   const snippetMatch=around.match(new RegExp('class="result__snippet"[^>]*>([\\s\\S]*?)<'));
    results.push({title:decode(match[2].replace(/<[^>]+>/g,"").trim()),url,snippet:decode((snippetMatch?.[1]||"").replace(/<[^>]+>/g,"").trim())});
    if(results.length===8)break;
   }
