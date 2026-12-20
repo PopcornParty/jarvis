@@ -12,7 +12,7 @@ permissions:
 
 jobs:
   validate:
-    name: Validate application
+    name: Validate Cloudflare Pages app
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -23,3 +23,5 @@ jobs:
           node-version: 20
       - name: Check JavaScript syntax
         run: npm run check
+      - name: Verify Pages entry files
+        run: test -f public/index.html && test -f public/styles.css && test -f public/app.js
