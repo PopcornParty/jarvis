@@ -1,6 +1,6 @@
 const $=s=>document.querySelector(s);
 const messages=$("#messages"),promptBox=$("#prompt"),form=$("#chatForm");
-let history=[],activeRequest=null,chatPreferences=[],lastAssistantReply="",recognition=null,voiceOutputEnabled=false,callActive=false,micMuted=false,assistantSpeaking=false,restartTimer=null,voiceSendTimer=null,voiceQueue=Promise.resolve();
+let history=[],activeRequest=null,chatPreferences=[],lastAssistantReply="",recognition=null,voiceOutputEnabled=false,callActive=false,assistantSpeaking=false,restartTimer=null,voiceSendTimer=null,voiceQueue=Promise.resolve();
 function timeLabel(){return new Intl.DateTimeFormat(undefined,{hour:"2-digit",minute:"2-digit"}).format(new Date())}
 function addMessage(role,text,label){const row=document.createElement("div"),avatar=document.createElement("div"),wrap=document.createElement("div"),sender=document.createElement("span"),bubble=document.createElement("div"),stamp=document.createElement("span");row.className="message "+(role==="user"?"user-message":"assistant-message");avatar.className="avatar";avatar.textContent=role==="user"?"Y":"J";wrap.className="bubble-wrap";sender.className="sender";sender.textContent=role==="user"?"YOU":"JARVIS";bubble.className="bubble";bubble.textContent=text;stamp.className="message-time";stamp.textContent=label||timeLabel();wrap.append(sender,bubble,stamp);row.append(avatar,wrap);messages.append(row);messages.scrollTop=messages.scrollHeight;return bubble}
 function setBusy(v){$("#systemStatus").textContent=v?"PROCESSING":"STANDBY";$("#statusDot").classList.toggle("working",v);$("#coreMessage").textContent=v?"Processing request":"Intelligence system ready";form.querySelector(".send-button").disabled=v}
@@ -19,7 +19,7 @@ function speakWithBrowserVoice(text){
   let settled=false;
   const finish=(error)=>{if(settled)return;settled=true;clearTimeout(watchdog);error?reject(error):resolve()};
   const watchdog=setTimeout(()=>finish(Error("Safari did not start audio playback. Tap the voice button again and check the iPhone audio route.")),8000);
-  utterance.onstart=()=>{if(callActive)setCallState("JARVIS is speaking","Audio playback started.")};
+  utterance.onstart=()=>{if(callActive)setCallState("JARVIS is speaking","")};
   utterance.onend=()=>finish();
   utterance.onerror=e=>finish(e.error==="canceled"||e.error==="interrupted"?null:Error("Safari could not play the iPhone voice."));
   try{engine.resume();engine.speak(utterance)}catch(e){finish(e)}
@@ -29,19 +29,19 @@ async function speak(text,{resumeListening=true}={}){
  if(!callActive)return;
  const id=++voiceGeneration;
  assistantSpeaking=true;
- setCallState("JARVIS is speaking","You can speak to interrupt.");
+ setCallState("JARVIS is speaking","");
  try{
   await speakWithBrowserVoice(text);
   if(id!==voiceGeneration||!callActive)return;
   assistantSpeaking=false;
   if(resumeListening){
-   setCallState(micMuted?"Microphone muted":"Listening…",micMuted?"Unmute when you're ready to speak.":"I'm listening.");
+   setCallState("Listening…","");
    startRecognition();
   }
  }catch(error){
   if(id!==voiceGeneration)return;
   assistantSpeaking=false;
-  if(callActive)setCallState("Voice unavailable",error.message||"Your device could not play speech.");
+  if(callActive)setCallState("Voice unavailable","");
  }
 }
 function stopVoiceOutput(){
@@ -79,7 +79,7 @@ function startRecognition(){
  if(!SR){setCallState("Voice unavailable","This browser doesn't support speech recognition. Use the text box instead.");return}
  recognitionWanted=true;
  const rec=new SR();recognition=rec;rec.lang="en-GB";rec.interimResults=true;rec.continuous=true;rec.maxAlternatives=1;
- rec.onstart=()=>{if(callActive&&!assistantSpeaking)setCallState("Listening…","Speak naturally. You can interrupt JARVIS at any time.")};
+ rec.onstart=()=>{if(callActive&&!assistantSpeaking)setCallState("Listening…","")};
  rec.onresult=e=>{
   let interim="";
   for(let i=e.resultIndex;i<e.results.length;i++){
@@ -91,7 +91,7 @@ function startRecognition(){
   const visible=(voiceFinalText+" "+voiceInterimText).trim();
   if(visible){
    $("#voiceSubtitle").textContent=visible;
-   if(assistantSpeaking&&interim.trim()){stopVoiceOutput();setCallState("Listening…","Go ahead — I'm listening.")}
+   if(assistantSpeaking&&interim.trim()){stopVoiceOutput();setCallState("Listening…","")}
    clearTimeout(voiceSilenceTimer);
    voiceSilenceTimer=setTimeout(()=>{
     const chunk=(voiceFinalText||voiceInterimText).trim();
@@ -116,11 +116,11 @@ function startRecognition(){
  try{rec.start()}catch{if(recognition===rec)recognition=null;clearTimeout(restartTimer);restartTimer=setTimeout(startRecognition,500)}
 }
 function endCall(){callActive=false;stopRecognition();clearTimeout(restartTimer);clearTimeout(voiceSilenceTimer);voiceFinalText="";voiceInterimText="";voiceQueue=Promise.resolve();stopVoiceOutput();$("#voiceDialog").close();$("#voiceButton").classList.remove("active");$("#voiceButton").setAttribute("aria-pressed","false")}
-$("#voiceButton").addEventListener("click",()=>{const SR=window.SpeechRecognition||window.webkitSpeechRecognition;if(!SR){addMessage("assistant","Voice calling isn't supported in this browser. Try a browser with speech recognition, or use text chat.");return}callActive=true;voiceFinalText="";voiceInterimText="";const AC=window.AudioContext||window.webkitAudioContext;if(AC){try{voiceAudioContext=voiceAudioContext||new AC();voiceAudioContext.resume().catch(()=>{})}catch{}}$("#voiceTranscript").replaceChildren();$("#voiceButton").classList.add("active");$("#voiceButton").setAttribute("aria-pressed","true");$("#voiceDialog").showModal();setCallState("Connecting…","Starting the iPhone voice and microphone.");let micStarted=false;const beginMic=()=>{if(micStarted||!callActive)return;micStarted=true;startRecognition()};const greeting=speakWithBrowserVoice("JARVIS is ready.");const greetingFallback=setTimeout(beginMic,2500);greeting.then(()=>{clearTimeout(greetingFallback);if(callActive&&!assistantSpeaking)setCallState("Listening…","Speak naturally. I'm listening.");beginMic()}).catch(()=>{clearTimeout(greetingFallback);if(callActive)setCallState("Voice unavailable","Your iPhone browser did not play the greeting. The microphone is still active.");beginMic()});});
+$("#voiceButton").addEventListener("click",()=>{const SR=window.SpeechRecognition||window.webkitSpeechRecognition;if(!SR){addMessage("assistant","Voice calling isn't supported in this browser. Try a browser with speech recognition, or use text chat.");return}callActive=true;voiceFinalText="";voiceInterimText="";const AC=window.AudioContext||window.webkitAudioContext;if(AC){try{voiceAudioContext=voiceAudioContext||new AC();voiceAudioContext.resume().catch(()=>{})}catch{}}$("#voiceTranscript").replaceChildren();$("#voiceButton").classList.add("active");$("#voiceButton").setAttribute("aria-pressed","true");$("#voiceDialog").showModal();setCallState("Connecting…","Starting the iPhone voice and microphone.");let micStarted=false;const beginMic=()=>{if(micStarted||!callActive)return;micStarted=true;startRecognition()};const greeting=speakWithBrowserVoice("JARVIS is ready.");const greetingFallback=setTimeout(beginMic,2500);greeting.then(()=>{clearTimeout(greetingFallback);if(callActive&&!assistantSpeaking)setCallState("Listening…","");beginMic()}).catch(()=>{clearTimeout(greetingFallback);if(callActive)setCallState("Voice unavailable","Your iPhone browser did not play the greeting. The microphone is still active.");beginMic()});});
 $("#voiceClose").addEventListener("click",endCall);$("#voiceHangup").addEventListener("click",endCall);
 $("#speakButton").addEventListener("click",()=>{voiceOutputEnabled=!voiceOutputEnabled;$("#speakButton").classList.toggle("active",voiceOutputEnabled);$("#speakButton").setAttribute("aria-pressed",String(voiceOutputEnabled));$("#speakButton .button-label").textContent=voiceOutputEnabled?"VOICE ON":"VOICE OFF";if(!voiceOutputEnabled){stopVoiceOutput()}});
-$("#stopSpeech").addEventListener("click",()=>{stopVoiceOutput();if(callActive)setCallState("Listening…","I'm listening.")});
-$("#voiceMute").addEventListener("click",()=>{micMuted=!micMuted;$("#voiceMute").textContent=micMuted?"UNMUTE MIC":"MUTE MIC";if(micMuted){stopRecognition();setCallState("Microphone muted","Unmute when you're ready to speak.")}else{recognitionWanted=true;startRecognition()}});
+$("#stopSpeech").addEventListener("click",()=>{stopVoiceOutput();if(callActive)setCallState("Listening…","")});
+
 function showResult(el,text){el.replaceChildren();const p=document.createElement("p");p.className="tool-help";p.textContent=text;el.append(p)}
 async function api(url,options={}){const r=await fetch(url,{...options,headers:{"Content-Type":"application/json",...(options.headers||{})}});const d=await r.json().catch(()=>({}));if(!r.ok)throw Error(d.error||"Request failed");return d}
 async function refreshAuth(){try{const d=await api("/api/auth/me");$("#githubState").textContent=d.connected?"CONNECTED":"NOT LINKED";return d.connected}catch{$("#githubState").textContent="NOT CONFIGURED";return false}}
