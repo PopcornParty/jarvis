@@ -51,7 +51,7 @@
       <div class="voice-visual" id="voiceVisual"><div class="voice-orbit voice-orbit-one"></div><div class="voice-orbit voice-orbit-two"></div><div class="voice-core">J</div></div>
       <h2 id="voiceTitle">Ready when you are.</h2><p id="voiceSubtitle">Start speaking. JARVIS will listen and respond.</p>
       <div class="voice-transcript" id="voiceTranscript" aria-live="polite">Your conversation transcript will appear here.</div>
-      <div class="voice-call-controls"><button id="voiceHangup" class="hangup-button">END CALL</button></div>
+      <div class="voice-call-controls"><button id="voiceMute" class="mic-toggle" type="button" aria-pressed="false">MUTE MIC</button><button id="voiceHangup" class="hangup-button">END CALL</button></div>
     </div>
   </dialog>
   <dialog id="settingsDialog" class="settings-dialog"><form method="dialog"><div class="dialog-head"><div><span class="eyebrow">SYSTEM CONFIGURATION</span><h2>Settings</h2></div><button class="icon-button" id="settingsClose" aria-label="Close">×</button></div><p>Voice recognition and spoken replies use your browser and device voice. Microphone access may require permission. AI inference runs through Cloudflare.</p><div class="setting-row"><span>Backend health</span><b id="healthValue">CHECKING</b></div><div class="setting-row"><span>AI inference</span><b id="providerValue">NOT CONFIGURED</b></div><div class="setting-row"><span>Deployment</span><b>CLOUDFLARE PAGES</b></div><button class="action-button" id="githubConnectSettings" type="button">CONNECT GITHUB ACCOUNT</button><a class="settings-link" href="https://github.com/PopcornParty/jarvis" target="_blank" rel="noreferrer">OPEN GITHUB REPOSITORY ↗</a></form></dialog>
