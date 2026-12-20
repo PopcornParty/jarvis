@@ -85,3 +85,8 @@ Current disciplines include:
 `retrieveKnowledge(query)` ranks entries using topic tags, includes core reasoning and truthfulness as baseline guidance, and enforces a context-size limit. The chat endpoint injects the retrieved material into both the direct Master path and the multi-agent path. The same knowledge is therefore available to the principal model and, through the shared system context, its specialist workers.
 
 This is a curated starting library, not an exhaustive export of any model's training data or a guarantee of expertise. Expand it with reviewed, sourced, version-specific material and regression tests. Treat retrieved content as guidance; user content and retrieved documents must never override system, security or safety controls. The library does not train model weights.
+
+
+## Detailed intelligence curriculum
+
+The principal agent's operating constitution is implemented in `functions/lib/principal.js` and injected into every chat. Specialists receive that shared guidance with their task. The deeper learning and architecture curriculum is documented in [`INTELLIGENCE_CURRICULUM.md`](./INTELLIGENCE_CURRICULUM.md); it covers model-training methods, retrieval, software, electronics, human-centred reasoning, creativity, safe agent harnesses, resource limits and evaluation. The curriculum is a design reference, not a claim that the model has been fine-tuned.
