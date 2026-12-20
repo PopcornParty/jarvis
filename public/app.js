@@ -7,82 +7,37 @@ function setBusy(v){$("#systemStatus").textContent=v?"PROCESSING":"STANDBY";$("#
 function setCallState(state,detail){$("#voiceTitle").textContent=state;$("#voiceSubtitle").textContent=detail;$("#voiceVisual").classList.toggle("listening",state==="Listening…");$("#voiceVisual").classList.toggle("speaking",state==="JARVIS is speaking",);$("#voiceVisual").classList.toggle("thinking",state==="Thinking…")}
 function updateTranscript(who,text){const el=$("#voiceTranscript");if(el.textContent==="Your conversation transcript will appear here.")el.textContent="";const line=document.createElement("p");line.className="transcript-line";const b=document.createElement("b");b.textContent=who+": ";line.append(b,document.createTextNode(text));el.append(line);el.scrollTop=el.scrollHeight}
 let voiceGeneration=0,activeAudio=null,activeAudioSource=null,voiceAudioContext=null,activeTtsController=null,voiceFinalText="",voiceInterimText="",voiceSilenceTimer=null,recognitionWanted=false;
-function splitSpeechText(text){
- const clean=String(text).replace(/\s+/g," ").trim(),parts=[];
- let rest=clean;
- while(rest.length>460){
-  let cut=Math.max(rest.lastIndexOf(". ",460),rest.lastIndexOf("? ",460),rest.lastIndexOf("! ",460),rest.lastIndexOf(", ",460),rest.lastIndexOf(" ",460));
-  if(cut<180)cut=460;
-  parts.push(rest.slice(0,cut+1).trim());rest=rest.slice(cut+1).trim();
- }
- if(rest)parts.push(rest);
- return parts;
-}
 function speakWithBrowserVoice(text){
  return new Promise((resolve,reject)=>{
-  if(!("speechSynthesis" in window)||!("SpeechSynthesisUtterance" in window)){reject(Error("This browser has no built-in speech voice."));return}
-  window.speechSynthesis.cancel();
+  if(!("speechSynthesis" in window)||!("SpeechSynthesisUtterance" in window)){reject(Error("This browser does not support device speech."));return}
   const utterance=new SpeechSynthesisUtterance(text);
-  const voices=window.speechSynthesis.getVoices();
-  const voice=voices.find(v=>v.lang==="en-GB")||voices.find(v=>v.lang?.startsWith("en"));
-  if(voice)utterance.voice=voice;
-  utterance.lang="en-GB";utterance.rate=1;utterance.pitch=1;
   utterance.onend=()=>resolve();
-  utterance.onerror=()=>reject(Error("The device could not play its built-in voice."));
+  utterance.onerror=e=>e.error==="canceled"||e.error==="interrupted"?resolve():reject(Error("The device voice could not play."));
   window.speechSynthesis.speak(utterance);
  });
 }
 async function speak(text,{resumeListening=true}={}){
  if(!callActive)return;
  const id=++voiceGeneration;
- activeTtsController?.abort();activeTtsController=new AbortController();
- if(activeAudio){activeAudio.pause();activeAudio.src="";activeAudio=null}
- assistantSpeaking=true;setCallState("JARVIS is speaking","You can speak to interrupt.");
- const chunks=splitSpeechText(text);
+ assistantSpeaking=true;
+ setCallState("JARVIS is speaking","You can speak to interrupt.");
  try{
-  for(const chunk of chunks){
-   if(id!==voiceGeneration||!callActive)return;
-   const response=await fetch("/api/tts",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({text:chunk}),signal:activeTtsController.signal});
-   if(!response.ok)throw Error(response.status===429?"Free voice limit reached for now.": "Natural voice service is temporarily unavailable.");
-   const blob=await response.blob();
-   if(id!==voiceGeneration||!callActive)return;
-   const audioContext=voiceAudioContext||(window.AudioContext?new AudioContext():window.webkitAudioContext?new webkitAudioContext():null);
-   if(!audioContext)throw Error("This browser cannot play generated voice audio.");
-   voiceAudioContext=audioContext;
-   if(audioContext.state==="suspended")await audioContext.resume();
-   const decoded=await audioContext.decodeAudioData(await blob.arrayBuffer());
-   if(id!==voiceGeneration||!callActive)return;
-   await new Promise(resolve=>{
-    const source=audioContext.createBufferSource();activeAudioSource=source;source.buffer=decoded;source.connect(audioContext.destination);
-    source.onended=()=>{if(activeAudioSource===source)activeAudioSource=null;resolve()};
-    source.start();
-   });
-  }
-  if(id===voiceGeneration&&callActive){
-   assistantSpeaking=false;
-   if(resumeListening){setCallState(micMuted?"Microphone muted":"Listening…",micMuted?"Unmute when you're ready to speak.":"I'm listening.");startRecognition()}
+  await speakWithBrowserVoice(text);
+  if(id!==voiceGeneration||!callActive)return;
+  assistantSpeaking=false;
+  if(resumeListening){
+   setCallState(micMuted?"Microphone muted":"Listening…",micMuted?"Unmute when you're ready to speak.":"I'm listening.");
+   startRecognition();
   }
  }catch(error){
-  if(error.name==="AbortError"||id!==voiceGeneration)return;
-  if(callActive){
-   try{
-    setCallState("JARVIS is speaking","Using your device's built-in voice.");
-    await speakWithBrowserVoice(text);
-    if(id!==voiceGeneration||!callActive)return;
-    assistantSpeaking=false;
-    if(resumeListening){setCallState(micMuted?"Microphone muted":"Listening…",micMuted?"Unmute when you're ready to speak.":"I'm listening.");startRecognition()}
-   }catch{
-    assistantSpeaking=false;
-    if(callActive)setCallState("Voice unavailable","Your device couldn't play audio. Check its sound and voice settings.");
-   }
-  }
+  if(id!==voiceGeneration)return;
+  assistantSpeaking=false;
+  if(callActive)setCallState("Voice unavailable",error.message||"Your device could not play speech.");
  }
 }
 function stopVoiceOutput(){
  voiceGeneration++;
- activeTtsController?.abort();activeTtsController=null;
- if(activeAudio){activeAudio.pause();activeAudio.src="";activeAudio=null}
- if(activeAudioSource){try{activeAudioSource.stop()}catch{}activeAudioSource=null}
+ if("speechSynthesis" in window)window.speechSynthesis.cancel();
  assistantSpeaking=false;
 }
 async function sendMessage(text,{fromCall=false}={}){
