@@ -40,3 +40,17 @@ test("latest user message controls orchestration routing",()=>{
  assert.equal(shouldOrchestrate([{role:"user",content:"Hi"},{role:"assistant",content:"Let me code a long thing"}]),false);
  assert.equal(shouldOrchestrate([{role:"user",content:"Please help me fix and debug this large repository project with a complete implementation and regression tests."}]),true);
 });
+
+test("parsePlan replaces empty and duplicate task identifiers",()=>{
+ const plan=parsePlan(JSON.stringify({tasks:[
+  {id:"!!!",role:"architect",task:"Plan"},
+  {id:"!!!",role:"critic",task:"Review"}
+ ]}));
+ assert.deepEqual(plan.tasks.map(x=>x.id),["task-1","task-2"]);
+ assert.equal(new Set(plan.tasks.map(x=>x.id)).size,2);
+});
+test("all advertised specialist roles are accepted",()=>{
+ const roles=["architect","domain-expert","implementation-specialist","research-analyst","critic","security-reviewer","test-engineer","user-advocate","fact-checker","performance-engineer","accessibility-reviewer","data-engineer","api-integrator","documentation-writer","devops-engineer"];
+ const plan=parsePlan(JSON.stringify({tasks:roles.map((role,i)=>({id:"r"+i,role,task:"Review "+role}))}));
+ assert.deepEqual(plan.tasks.map(x=>x.role),roles);
+});
