@@ -18,6 +18,20 @@ function splitSpeechText(text){
  if(rest)parts.push(rest);
  return parts;
 }
+function speakWithBrowserVoice(text){
+ return new Promise((resolve,reject)=>{
+  if(!("speechSynthesis" in window)||!("SpeechSynthesisUtterance" in window)){reject(Error("This browser has no built-in speech voice."));return}
+  window.speechSynthesis.cancel();
+  const utterance=new SpeechSynthesisUtterance(text);
+  const voices=window.speechSynthesis.getVoices();
+  const voice=voices.find(v=>v.lang==="en-GB")||voices.find(v=>v.lang?.startsWith("en"));
+  if(voice)utterance.voice=voice;
+  utterance.lang="en-GB";utterance.rate=1;utterance.pitch=1;
+  utterance.onend=()=>resolve();
+  utterance.onerror=()=>reject(Error("The device could not play its built-in voice."));
+  window.speechSynthesis.speak(utterance);
+ });
+}
 async function speak(text,{resumeListening=true}={}){
  if(!callActive)return;
  const id=++voiceGeneration;
@@ -50,8 +64,18 @@ async function speak(text,{resumeListening=true}={}){
   }
  }catch(error){
   if(error.name==="AbortError"||id!==voiceGeneration)return;
-  assistantSpeaking=false;
-  if(callActive){setCallState("Voice unavailable",error.message||"Try again in a moment.");}
+  if(callActive){
+   try{
+    setCallState("JARVIS is speaking","Using your device's built-in voice.");
+    await speakWithBrowserVoice(text);
+    if(id!==voiceGeneration||!callActive)return;
+    assistantSpeaking=false;
+    if(resumeListening){setCallState(micMuted?"Microphone muted":"Listening…",micMuted?"Unmute when you're ready to speak.":"I'm listening.");startRecognition()}
+   }catch{
+    assistantSpeaking=false;
+    if(callActive)setCallState("Voice unavailable","Your device couldn't play audio. Check its sound and voice settings.");
+   }
+  }
  }
 }
 function stopVoiceOutput(){
