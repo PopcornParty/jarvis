@@ -159,6 +159,22 @@ $("#deleteAllMemories").addEventListener("click",async()=>{if(!confirm("Delete e
 
 async function loadRepositories(){const select=$("#repoSelect");select.replaceChildren(new Option("Loading authorised repositories…",""));try{const d=await api("/api/github/repos");select.replaceChildren(new Option("Choose a repository",""));for(const r of d.repos||[])select.add(new Option((r.private?"🔒 ":"")+r.full_name,r.full_name));if(!d.repos?.length)select.replaceChildren(new Option("No repositories found",""))}catch(e){select.replaceChildren(new Option(e.message,""))}}
 $("#loadCodeFile").addEventListener("click",async()=>{const repo=$("#repoSelect").value,path=$("#filePath").value.trim();if(!repo||!path){$("#codeStatus").textContent="Choose a repository and enter a file path.";return}$("#codeStatus").textContent="Loading file…";try{const d=await api("/api/github/file?repo="+encodeURIComponent(repo)+"&path="+encodeURIComponent(path));$("#codeEditor").value=d.content;loadedFileSha=d.sha;loadedFileRepo=repo;loadedFilePath=path;$("#codeStatus").textContent="Loaded "+d.path+" from "+d.repo;$("#codeResult").replaceChildren()}catch(e){$("#codeStatus").textContent=e.message}});
+
+$("#selfImproveCode").addEventListener("click",async()=>{
+ const goal=window.prompt("What should JARVIS inspect and improve?","Find bugs, improve reliability and usability, and add regression tests.");
+ if(!goal||goal.trim().length<8)return;
+ const button=$("#selfImproveCode"),status=$("#codeStatus");
+ button.disabled=true;status.textContent="JARVIS is inspecting its repository and preparing a safe draft…";
+ try{
+  const result=await api("/api/github/self-improve",{method:"POST",body:JSON.stringify({repo:"PopcornParty/jarvis",goal:goal.trim()})});
+  status.textContent="Draft created. GitHub Actions will run the tests.";
+  const link=document.createElement("a");link.href=result.pull_request;link.target="_blank";link.rel="noopener noreferrer";link.textContent="Review JARVIS improvement PR #"+result.number;
+  const summary=document.createElement("p");summary.className="tool-help";summary.textContent=result.summary+" · Files: "+result.files.join(", ");
+  $("#codeResult").replaceChildren(summary,link);
+ }catch(error){status.textContent="JARVIS could not safely prepare an update: "+error.message}
+ finally{button.disabled=false}
+});
+
 $("#submitCodeChange").addEventListener("click",async()=>{const repo=$("#repoSelect").value,path=$("#filePath").value.trim(),content=$("#codeEditor").value;if(!repo||!path||!content||!loadedFileSha||repo!==loadedFileRepo||path!==loadedFilePath){$("#codeStatus").textContent="Open the exact file you want to change before proposing an edit.";return}if(!confirm("Submit this file as a new branch and draft pull request in "+repo+"? Nothing will be merged automatically."))return;$("#submitCodeChange").disabled=true;$("#codeStatus").textContent="Creating branch and draft pull request…";try{const d=await api("/api/github/change",{method:"POST",body:JSON.stringify({repo,path,content,expectedSha:loadedFileSha,approved:true})});$("#codeStatus").textContent="Draft pull request created.";const a=document.createElement("a");a.href=d.pull_request;a.target="_blank";a.rel="noopener noreferrer";a.textContent="Open draft pull request #"+d.number;$("#codeResult").replaceChildren(a)}catch(e){$("#codeStatus").textContent=e.message}finally{$("#submitCodeChange").disabled=false}});
 
 function clock(){$("#clock").textContent=new Intl.DateTimeFormat(undefined,{hour:"2-digit",minute:"2-digit",second:"2-digit",hour12:false}).format(new Date())}clock();setInterval(clock,1000);
