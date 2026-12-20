@@ -25,3 +25,18 @@ test("simple chat stays on the direct path",()=>{
 test("substantial engineering and research tasks use orchestration",()=>{
  assert.equal(shouldOrchestrate([{role:"user",content:"Please implement a complete new feature in this repository, inspect the existing architecture, add robust tests, handle error cases, and explain how to deploy it safely."}]),true);
 });
+
+test("parsePlan accepts the expanded engineering disciplines",()=>{
+ const plan=parsePlan(JSON.stringify({tasks:[{role:"performance-engineer",task:"Profile hot paths"},{role:"accessibility-reviewer",task:"Check keyboard use"},{role:"devops-engineer",task:"Review deployment"}]}));
+ assert.deepEqual(plan.tasks.map(x=>x.role),["performance-engineer","accessibility-reviewer","devops-engineer"]);
+});
+test("parsePlan sanitises IDs and bounds task fields",()=>{
+ const plan=parsePlan(JSON.stringify({tasks:[{id:"bad id!","role":"architect",task:"x".repeat(3000),success:"y".repeat(500)}]}));
+ assert.equal(plan.tasks[0].id,"badid");
+ assert.equal(plan.tasks[0].task.length,1800);
+ assert.equal(plan.tasks[0].success.length,350);
+});
+test("latest user message controls orchestration routing",()=>{
+ assert.equal(shouldOrchestrate([{role:"user",content:"Hi"},{role:"assistant",content:"Let me code a long thing"}]),false);
+ assert.equal(shouldOrchestrate([{role:"user",content:"Please help me fix and debug this large repository project with a complete implementation and regression tests."}]),true);
+});
