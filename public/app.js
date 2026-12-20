@@ -41,7 +41,7 @@ async function speak(text,{resumeListening=true}={}){
  }catch(error){
   if(id!==voiceGeneration)return;
   assistantSpeaking=false;
-  if(callActive)setCallState("Voice unavailable","");
+  if(callActive){if(micMuted)setCallState("Microphone muted","Tap UNMUTE MIC when you want to speak.");else{setCallState("Listening…","");startRecognition();}}
  }
 }
 function stopVoiceOutput(){
@@ -124,7 +124,7 @@ function endCall(){callActive=false;micMuted=false;updateMicButton();stopRecogni
 $("#voiceButton").addEventListener("click",()=>{const SR=window.SpeechRecognition||window.webkitSpeechRecognition;if(!SR){addMessage("assistant","Voice calling isn't supported in this browser. Try a browser with speech recognition, or use text chat.");return}callActive=true;voiceFinalText="";voiceInterimText="";const AC=window.AudioContext||window.webkitAudioContext;if(AC){try{voiceAudioContext=voiceAudioContext||new AC();voiceAudioContext.resume().catch(()=>{})}catch{}}micMuted=false;updateMicButton();$("#voiceTranscript").replaceChildren();$("#voiceButton").classList.add("active");$("#voiceButton").setAttribute("aria-pressed","true");$("#voiceDialog").showModal();setCallState("Connecting…","Starting the iPhone voice and microphone.");let micStarted=false;const beginMic=()=>{if(micStarted||!callActive)return;micStarted=true;startRecognition()};const greeting=speakWithBrowserVoice("JARVIS is ready.");const greetingFallback=setTimeout(beginMic,2500);greeting.then(()=>{clearTimeout(greetingFallback);if(callActive&&!assistantSpeaking)setCallState("Listening…","");beginMic()}).catch(()=>{clearTimeout(greetingFallback);if(callActive)setCallState("Voice unavailable","Your iPhone browser did not play the greeting. The microphone is still active.");beginMic()});});
 $("#voiceClose").addEventListener("click",endCall);$("#voiceHangup").addEventListener("click",endCall);$("#voiceMute").addEventListener("click",()=>{micMuted=!micMuted;updateMicButton();if(micMuted){pauseRecognition();setCallState("Microphone muted","Tap UNMUTE MIC when you want to speak.")}else if(callActive&&!assistantSpeaking){setCallState("Listening…","");startRecognition()}});
 $("#speakButton").addEventListener("click",()=>{voiceOutputEnabled=!voiceOutputEnabled;$("#speakButton").classList.toggle("active",voiceOutputEnabled);$("#speakButton").setAttribute("aria-pressed",String(voiceOutputEnabled));$("#speakButton .button-label").textContent=voiceOutputEnabled?"VOICE ON":"VOICE OFF";if(!voiceOutputEnabled){stopVoiceOutput()}});
-$("#stopSpeech").addEventListener("click",()=>{stopVoiceOutput();if(callActive)setCallState("Listening…","")});
+$("#stopSpeech").addEventListener("click",()=>{stopVoiceOutput();if(callActive){if(micMuted)setCallState("Microphone muted","Tap UNMUTE MIC when you want to speak.");else{setCallState("Listening…","");startRecognition();}}});
 
 function showResult(el,text){el.replaceChildren();const p=document.createElement("p");p.className="tool-help";p.textContent=text;el.append(p)}
 async function api(url,options={}){const r=await fetch(url,{...options,headers:{"Content-Type":"application/json",...(options.headers||{})}});const d=await r.json().catch(()=>({}));if(!r.ok)throw Error(d.error||"Request failed");return d}
