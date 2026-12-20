@@ -1,16 +1,17 @@
+import { JARVIS_IDENTITY } from "../lib/identity.js";
+import { SKILLS } from "../lib/skills.js";
 export async function onRequestGet({ env }) {
+  const aiConfigured = Boolean(env.AI && typeof env.AI.run === "function");
   return Response.json({
-    status: "ok",
-    service: "jarvis",
-    version: "0.2.0",
-    platform: "cloudflare-pages",
-    aiConfigured: Boolean(env.AI && typeof env.AI.run === "function"),
+    status: "ok", service: "jarvis", version: JARVIS_IDENTITY.version, platform: "cloudflare-pages", aiConfigured,
     capabilities: {
-      chat: Boolean(env.AI && typeof env.AI.run === "function"),
+      chat: aiConfigured,
+      voiceInput: true,
+      voiceOutput: true,
       codingAgent: false,
+      webResearch: false,
       persistentMemory: false
-    }
-  }, {
-    headers: { "Cache-Control": "no-store" }
-  });
+    },
+    skills: Object.fromEntries(SKILLS.map(skill => [skill.id, skill.available]))
+  }, { headers: { "Cache-Control": "no-store" } });
 }
