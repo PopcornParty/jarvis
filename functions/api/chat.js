@@ -60,13 +60,13 @@ export async function onRequestPost({request,env}) {
   let result,reply="";
   for(let attempt=0;attempt<2;attempt++){
    try{
-    result=await env.AI.run(env.JARVIS_MODEL||DEFAULT_MODEL,{messages:[{role:"system",content:system.join("\n\n")},...messages],max_tokens:700,temperature:attempt?0.35:0.25,stream:false});
+    result=await env.AI.run(env.JARVIS_MASTER_MODEL||env.JARVIS_MODEL||DEFAULT_MODEL,{messages:[{role:"system",content:system.join("\n\n")},...messages],max_tokens:700,temperature:attempt?0.35:0.25,stream:false});
     if(result instanceof ReadableStream)return new Response(result,{status:200,headers:{...headers,"Content-Type":"text/event-stream","X-Accel-Buffering":"no"}});
     reply=extractReply(result);
     if(reply.trim())break;
    }catch(error){console.error("[JARVIS AI attempt]",attempt+1,error?.message||error)}
   }
   if(!reply.trim())return Response.json({error:"The AI service returned no answer after two attempts. Please try again in a moment."},{status:502,headers});
-  return Response.json({reply,assistant:"JARVIS",version:"0.7.0"},{status:200,headers});
+  return Response.json({reply,assistant:"JARVIS",version:"0.9.0"},{status:200,headers});
  }catch(error){console.error("[JARVIS chat]",error?.message||error);return Response.json({error:"JARVIS could not complete the request. Please try again."},{status:502,headers})}
 }
