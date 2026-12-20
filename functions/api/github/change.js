@@ -5,7 +5,7 @@ async function gh(token,path,method="GET",body) {
  const d=await r.json().catch(()=>({})); if(!r.ok)throw new Error(d.message||`GitHub request failed (${r.status})`); return d;
 }
 export async function onRequestPost({request,env}) {
- const s=await getSession(request,env); if(!s)return json({error:"Connect GitHub first."},401);
+ const s=await getSession(request,env); if(!s||String(s.github_login||"").toLowerCase()!=="popcornparty")return json({error:"Sign in with the authorised PopcornParty GitHub account."},401);
  let b;try{b=await request.json()}catch{return json({error:"Invalid JSON."},400)}
  const {repo,path,content,base,approved}=b||{};
  if(approved!==true)return json({error:"Explicit approval is required before writing files."},400);
