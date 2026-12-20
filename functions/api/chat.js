@@ -7,11 +7,13 @@ export async function onRequestPost({request,env}) {
  if(!env.AI||typeof env.AI.run!=="function")return Response.json({error:"Cloudflare Workers AI is not connected. Check the AI binding named AI."},{status:503,headers});
  let body;try{body=await request.json()}catch{return Response.json({error:"Request body must be valid JSON."},{status:400,headers})}
  const input=body?.messages;
+ const preferences=Array.isArray(body?.chatPreferences)?body.chatPreferences.filter(x=>typeof x==="string"&&x.length<=500).slice(0,10):[];
  if(!Array.isArray(input)||input.length===0||input.length>MAX_MESSAGES)return Response.json({error:"Provide between 1 and 20 messages."},{status:400,headers});
  const messages=[];
  for(const item of input){if(!item||!["user","assistant"].includes(item.role)||typeof item.content!=="string"||item.content.length>MAX_CONTENT_LENGTH)return Response.json({error:"Invalid message format."},{status:400,headers});messages.push({role:item.role,content:item.content})}
  try {
   const system=[buildSystemPrompt(getAvailableSkills(env))];
+  if(preferences.length)system.push("CHAT-LOCAL STYLE PREFERENCES (apply only in this conversation):\\n"+preferences.map(x=>"- "+x).join("\\n"));
   const session=await getSession(request,env);
   if(session&&env.DB){
    const saved=await env.DB.prepare("SELECT content FROM memories WHERE github_login=? ORDER BY created_at DESC LIMIT 30").bind(session.github_login).all();
