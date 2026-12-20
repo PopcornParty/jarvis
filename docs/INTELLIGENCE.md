@@ -13,6 +13,12 @@ For substantial requests, the principal model first identifies the goal, constra
 - Test engineer
 - User advocate
 - Fact checker
+- Performance engineer
+- Accessibility reviewer
+- Data engineer
+- API integrator
+- Documentation writer
+- DevOps engineer
 
 The team size is selected for the task; it is not fixed at eight. Work runs concurrently with a configurable limit. Failed or timed-out work is marked as unavailable rather than silently counted as a success.
 
