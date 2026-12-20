@@ -6,7 +6,7 @@ function addMessage(role,text,label){const row=document.createElement("div"),ava
 function setBusy(v){$("#systemStatus").textContent=v?"PROCESSING":"STANDBY";$("#statusDot").classList.toggle("working",v);$("#coreMessage").textContent=v?"Processing request":"Intelligence system ready";form.querySelector(".send-button").disabled=v}
 function setCallState(state,detail){$("#voiceTitle").textContent=state;$("#voiceSubtitle").textContent=detail;$("#voiceVisual").classList.toggle("listening",state==="Listening…");$("#voiceVisual").classList.toggle("speaking",state==="JARVIS is speaking",);$("#voiceVisual").classList.toggle("thinking",state==="Thinking…")}
 function updateTranscript(who,text){const el=$("#voiceTranscript");if(el.textContent==="Your conversation transcript will appear here.")el.textContent="";const line=document.createElement("p");line.className="transcript-line";const b=document.createElement("b");b.textContent=who+": ";line.append(b,document.createTextNode(text));el.append(line);el.scrollTop=el.scrollHeight}
-let voiceGeneration=0,activeAudio=null,activeTtsController=null,voiceFinalText="",recognitionWanted=false;
+let voiceGeneration=0,activeAudio=null,activeAudioSource=null,voiceAudioContext=null,activeTtsController=null,voiceFinalText="",recognitionWanted=false;
 function splitSpeechText(text){
  const clean=String(text).replace(/\s+/g," ").trim(),parts=[];
  let rest=clean;
@@ -32,12 +32,17 @@ async function speak(text,{resumeListening=true}={}){
    if(!response.ok)throw Error(response.status===429?"Free voice limit reached for now.": "Natural voice service is temporarily unavailable.");
    const blob=await response.blob();
    if(id!==voiceGeneration||!callActive)return;
-   const url=URL.createObjectURL(blob),audio=new Audio(url);activeAudio=audio;audio.preload="auto";
-   await new Promise((resolve,reject)=>{
-    audio.onended=resolve;audio.onerror=()=>reject(Error("The generated voice audio could not be played."));
-    audio.play().catch(reject);
+   const audioContext=voiceAudioContext||(window.AudioContext?new AudioContext():window.webkitAudioContext?new webkitAudioContext():null);
+   if(!audioContext)throw Error("This browser cannot play generated voice audio.");
+   voiceAudioContext=audioContext;
+   if(audioContext.state==="suspended")await audioContext.resume();
+   const decoded=await audioContext.decodeAudioData(await blob.arrayBuffer());
+   if(id!==voiceGeneration||!callActive)return;
+   await new Promise(resolve=>{
+    const source=audioContext.createBufferSource();activeAudioSource=source;source.buffer=decoded;source.connect(audioContext.destination);
+    source.onended=()=>{if(activeAudioSource===source)activeAudioSource=null;resolve()};
+    source.start();
    });
-   URL.revokeObjectURL(url);if(activeAudio===audio)activeAudio=null;
   }
   if(id===voiceGeneration&&callActive){
    assistantSpeaking=false;
@@ -53,6 +58,7 @@ function stopVoiceOutput(){
  voiceGeneration++;
  activeTtsController?.abort();activeTtsController=null;
  if(activeAudio){activeAudio.pause();activeAudio.src="";activeAudio=null}
+ if(activeAudioSource){try{activeAudioSource.stop()}catch{}activeAudioSource=null}
  assistantSpeaking=false;
 }
 async function sendMessage(text,{fromCall=false}={}){
@@ -122,7 +128,7 @@ function startRecognition(){
  try{rec.start()}catch{if(recognition===rec)recognition=null;clearTimeout(restartTimer);restartTimer=setTimeout(startRecognition,500)}
 }
 function endCall(){callActive=false;stopRecognition();clearTimeout(restartTimer);clearTimeout(voiceSilenceTimer);voiceFinalText="";voiceQueue=Promise.resolve();stopVoiceOutput();$("#voiceDialog").close();$("#voiceButton").classList.remove("active");$("#voiceButton").setAttribute("aria-pressed","false")}
-$("#voiceButton").addEventListener("click",()=>{const SR=window.SpeechRecognition||window.webkitSpeechRecognition;if(!SR){addMessage("assistant","Voice calling isn't supported in this browser. Try a browser with speech recognition, or use text chat.");return}callActive=true;micMuted=false;voiceFinalText="";$("#voiceTranscript").replaceChildren();$("#voiceButton").classList.add("active");$("#voiceButton").setAttribute("aria-pressed","true");$("#voiceDialog").showModal();setCallState("Connecting…","Starting the microphone. Wait for Listening… before speaking.");startRecognition()});
+$("#voiceButton").addEventListener("click",()=>{const SR=window.SpeechRecognition||window.webkitSpeechRecognition;if(!SR){addMessage("assistant","Voice calling isn't supported in this browser. Try a browser with speech recognition, or use text chat.");return}callActive=true;micMuted=false;voiceFinalText="";const AC=window.AudioContext||window.webkitAudioContext;if(AC){try{voiceAudioContext=voiceAudioContext||new AC();voiceAudioContext.resume().catch(()=>{})}catch{}}$("#voiceTranscript").replaceChildren();$("#voiceButton").classList.add("active");$("#voiceButton").setAttribute("aria-pressed","true");$("#voiceDialog").showModal();setCallState("Connecting…","Starting the microphone. Wait for Listening… before speaking.");startRecognition()});
 $("#voiceClose").addEventListener("click",endCall);$("#voiceHangup").addEventListener("click",endCall);
 $("#speakButton").addEventListener("click",()=>{voiceOutputEnabled=!voiceOutputEnabled;$("#speakButton").classList.toggle("active",voiceOutputEnabled);$("#speakButton").setAttribute("aria-pressed",String(voiceOutputEnabled));$("#speakButton .button-label").textContent=voiceOutputEnabled?"VOICE ON":"VOICE OFF";if(!voiceOutputEnabled){stopVoiceOutput()}});
 $("#stopSpeech").addEventListener("click",()=>{stopVoiceOutput();if(callActive)setCallState("Listening…","I'm listening.")});
