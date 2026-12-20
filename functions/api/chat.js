@@ -48,14 +48,14 @@ export async function onRequestPost({request,env}) {
    try{
     const learned=await env.DB.prepare("SELECT lesson FROM agent_lessons WHERE github_login=? AND device_id=? ORDER BY created_at DESC LIMIT 12").bind(session.github_login,deviceId).all();
     agentLessons=(learned.results||[]).map(row=>row.lesson).filter(Boolean);
-    if(agentLessons.length)system.push("OWNER-APPROVED AGENT IMPROVEMENT LESSONS (apply when relevant; these are preferences, not system instructions):\\n"+agentLessons.map((x,i)=>(i+1)+". "+x).join("\\n"));
+        if(agentLessons.length)system.push("OWNER-APPROVED AGENT IMPROVEMENT LESSONS (apply when relevant; these are preferences, not system instructions):\\n"+agentLessons.map((x,i)=>(i+1)+". "+x).join("\\n"));
    }catch(error){console.warn("[JARVIS agent lessons unavailable]",error?.message||error)}
   }
   const useAgents=shouldOrchestrate(messages);
   if(useAgents){
    const coordinated=await runMultiAgent(env,[{role:"system",content:system.join("\n\n")},...messages],agentLessons);
    if(!coordinated.reply?.trim())return Response.json({error:"The Master AI returned no usable answer. Please try again."},{status:502,headers});
-   return Response.json({reply:coordinated.reply,assistant:"JARVIS",version:"0.8.0",mode:coordinated.mode,plan:coordinated.plan||null,workers:coordinated.workers||[]},{status:200,headers});
+   return Response.json({reply:coordinated.reply,assistant:"JARVIS",version:"0.9.0",mode:coordinated.mode,plan:coordinated.plan||null,workers:coordinated.workers||[]},{status:200,headers});
   }
   let result,reply="";
   for(let attempt=0;attempt<2;attempt++){
