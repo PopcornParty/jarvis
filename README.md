@@ -15,18 +15,20 @@ JARVIS is a personal intelligence system. Its language model is an interchangeab
 The code deploys from main, but private features remain unavailable until these bindings and secrets are configured on the Pages project.
 
 1. Create a D1 database named jarvis-db.
-2. In the D1 Console, run migrations/0001_initial.sql.
+2. In the D1 Console, run migrations/0001_initial.sql, then migrations/0002_device_memory.sql. The second migration adds device-scoped memory; apply it before using the updated chat endpoint.
 3. In Pages > jarvis > Settings > Functions > D1 database bindings, add binding name DB and select jarvis-db. Apply it to Production (and Preview if wanted).
 4. Create a GitHub OAuth App. Set its Authorization callback URL to https://jarvis-2ct.pages.dev/api/auth/callback. Homepage URL: https://jarvis-2ct.pages.dev/.
 5. In Pages > Settings > Environment variables, add these as encrypted Production secrets: GITHUB_CLIENT_ID (OAuth App client ID), GITHUB_CLIENT_SECRET (OAuth App client secret), and JARVIS_SESSION_SECRET (a new random secret at least 32 characters long).
 6. Redeploy the Pages project after adding bindings and secrets.
 
-GitHub OAuth requests repo and workflow scopes so JARVIS can inspect authorised repositories, create branches and pull requests, and allow pull-request Actions checks. The OAuth access token is stored server-side in D1; it is never placed in browser local storage. Disconnecting removes the server-side session.
+GitHub OAuth requests `repo` and `workflow` scopes. GitHub will show the permissions on its approval screen. The callback accepts only the `PopcornParty` account. The OAuth access token stays server-side in D1 and is never sent to browser JavaScript or local storage. Disconnecting removes the server-side session. The website link alone does not authorise access.
 
 ## Features and safety
 - Chat and browser speech input/output.
 - Web research searches public DuckDuckGo results. Search results are leads; open and verify original sources. This is not a full browser or crawler.
-- Coding workspace lists authorised repositories, reads a file, and submits a complete replacement as a new branch and draft pull request. It does not execute arbitrary shell commands or merge automatically.
+- Coding workspace lists up to 500 authorised repositories, reads a file, and submits a complete replacement as a new branch and draft pull request after an explicit confirmation. It does not execute arbitrary shell commands or merge automatically.
+- Chat, memory, and GitHub endpoints require a signed server-side session for the PopcornParty account. The browser receives only an HttpOnly session cookie.
+- Saved memory is partitioned by a browser/device identifier as well as the owner account. Device IDs are for separation, not an authentication factor; the owner-only session is the security boundary.
 - GitHub Actions checks run on pull requests according to the repository workflow.
 - Long-term memory is saved only when the user explicitly adds it. Memories are scoped to the connected GitHub login, injected into chat as context, and can be individually or collectively deleted.
 - Features requiring D1 or OAuth are reported unavailable until their bindings and secrets exist.
