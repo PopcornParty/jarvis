@@ -19,7 +19,7 @@ async function sendMessage(text,{fromCall=false}={}){
   const reader=r.body.getReader(),decoder=new TextDecoder();let buffer="";
   while(true){const {value,done}=await reader.read();if(done)break;buffer+=decoder.decode(value,{stream:true});const parts=buffer.split(/\r?\n/);buffer=parts.pop()||"";for(const line of parts){if(!line.startsWith("data:"))continue;const raw=line.slice(5).trim();if(!raw||raw==="[DONE]")continue;try{const item=JSON.parse(raw);const token=item.response??item.choices?.[0]?.delta?.content??"";if(token){reply+=token;pending.textContent=reply;pending.classList.remove("typing");messages.scrollTop=messages.scrollHeight}}catch{}}}
  }else{const d=await r.json();reply=d.reply||""}
- if(!reply.trim())throw Error("The AI model returned an empty response.");history.push({role:"assistant",content:reply});lastAssistantReply=reply;pending.textContent=reply;pending.classList.remove("typing");pending.parentElement.querySelector(".message-time").textContent=timeLabel();if(callActive){updateTranscript("JARVIS",d.reply);speak(d.reply)}}
+ if(!reply.trim())throw Error("The AI model returned an empty response.");history.push({role:"assistant",content:reply});lastAssistantReply=reply;pending.textContent=reply;pending.classList.remove("typing");pending.parentElement.querySelector(".message-time").textContent=timeLabel();if(callActive){updateTranscript("JARVIS",reply);speak(reply)}}
  catch(e){pending.textContent=e.message;pending.classList.remove("typing");pending.parentElement.querySelector(".message-time").textContent="CONNECTION STATUS";history.pop();if(callActive){updateTranscript("JARVIS",e.message);setCallState("Connection issue","Try speaking again in a moment.");startRecognition()}}
  finally{activeRequest=null;setBusy(false)}
 }
