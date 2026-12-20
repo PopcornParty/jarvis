@@ -10,7 +10,7 @@ export async function onRequestGet({request}) {
   const anchorPattern=new RegExp('<a[^>]*class="result__a"[^>]*href="([^"]+)"[^>]*>([\\\\s\\\\S]*?)</a>',"g");
   for(const match of html.matchAll(anchorPattern)){
    let url=decode(match[1]);try{const parsed=new URL(url);if(parsed.hostname.includes("duckduckgo.com")&&parsed.searchParams.has("uddg"))url=parsed.searchParams.get("uddg")}catch{continue}
-   if(!/^https?:\\/\\//.test(url))continue;
+   if(!url.startsWith("https://")&&!url.startsWith("http://"))continue;
    const around=html.slice(match.index,match.index+1800);
    const snippetMatch=around.match(new RegExp('class="result__snippet"[^>]*>([\\\\s\\\\S]*?)<'));
    results.push({title:decode(match[2].replace(/<[^>]+>/g,"").trim()),url,snippet:decode((snippetMatch?.[1]||"").replace(/<[^>]+>/g,"").trim())});
