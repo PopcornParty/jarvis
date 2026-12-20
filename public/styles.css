@@ -49,3 +49,20 @@
 body::before{content:"";position:fixed;inset:0;pointer-events:none;z-index:0;opacity:.12;background:linear-gradient(transparent 0 97%,#42baff18 97% 100%),linear-gradient(90deg,transparent 0 97%,#42baff12 97% 100%);background-size:42px 42px;mask-image:linear-gradient(to bottom,#000,transparent 88%)}
 .shell{position:relative;z-index:1}.reactor{filter:drop-shadow(0 0 16px #168bce18)}.reactor::after{content:"";position:absolute;inset:8px;border-radius:50%;border:1px solid #73d9ff22;animation:reactorBreath 4s ease-in-out infinite}.reactor-core{position:relative}.reactor-core::after{content:"";position:absolute;inset:-8px;border-radius:50%;border:1px solid #73d9ff55;animation:coreHalo 2.8s ease-out infinite}.reactor-sweep{mix-blend-mode:screen}.chat-wrap,.tool-panel,.feature-card{backdrop-filter:blur(8px)}.chat-wrap:hover{border-color:#3b8dbb88;box-shadow:0 18px 65px #0006,0 0 28px #168bce12}.voice-visual::after{content:"";position:absolute;inset:-18px;border-radius:50%;border:1px solid #53c5ff22;box-shadow:0 0 28px #159bd522;animation:coreHalo 3.6s ease-out infinite}.voice-core{position:relative;overflow:hidden}.voice-core::after{content:"";position:absolute;inset:0;background:linear-gradient(transparent 42%,#a5eaff38 50%,transparent 58%);transform:translateY(-110%);animation:holoScan 3.4s ease-in-out infinite}.mic-toggle{border:1px solid #3b86b4;background:#0b2940;color:#9edcff;border-radius:30px;padding:12px 17px;font:9px var(--display);letter-spacing:.8px;cursor:pointer;transition:background .2s,border-color .2s,box-shadow .2s}.mic-toggle:hover{border-color:#75d6ff;box-shadow:0 0 18px #2baeff33}.mic-toggle.muted{border-color:#d8a34d;background:#493315;color:#ffe0a3}.voice-call-controls{gap:10px}.feature-card{position:relative;overflow:hidden}.feature-card::after{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(115deg,transparent 25%,#8bdfff09 48%,transparent 70%);transform:translateX(-120%);transition:transform .8s}.feature-card:hover::after{transform:translateX(120%)}@keyframes holoScan{0%,15%{transform:translateY(-110%)}75%,100%{transform:translateY(110%)}}@keyframes reactorBreath{50%{transform:scale(1.045);opacity:.45}}@keyframes coreHalo{0%{transform:scale(.86);opacity:.7}100%{transform:scale(1.22);opacity:0}}
 @media(prefers-reduced-motion:reduce){.reactor::after,.reactor-core::after,.voice-visual::after,.voice-core::after,.feature-card::after{animation:none!important;transition:none!important}}
+
+.auth-gate{position:fixed;inset:0;z-index:1000;display:grid;place-items:center;padding:22px;background:rgba(2,7,14,.94);backdrop-filter:blur(18px)}
+.auth-gate.hidden{display:none}
+.auth-gate-card{width:min(100%,440px);padding:34px 28px;text-align:center;border:1px solid #3b91c766;border-radius:20px;background:linear-gradient(155deg,#0b2033f5,#07111ff5);box-shadow:0 24px 90px #000b,0 0 45px #168bce20}
+.auth-gate-mark{width:62px;height:62px;display:grid;place-items:center;margin:0 auto 20px;border:1px solid #6bd6ff88;border-radius:50%;font:700 28px var(--display);color:#a9e8ff;box-shadow:0 0 30px #28aaff33}
+.auth-gate-card h1{font:600 24px var(--display);letter-spacing:2px;margin:12px 0}
+.auth-gate-card p{color:#a8bfd2;line-height:1.7;font-size:14px;margin:0 0 24px}
+.auth-gate-card p strong{color:#e8f7ff}
+.auth-gate-card .action-button{width:100%;min-height:48px}
+.auth-gate-card small{display:block;margin-top:18px;color:#7890a8;font-size:11px}
+
+.code-field{flex:1;min-width:180px}
+.code-editor{width:100%;min-height:360px;resize:vertical;padding:16px;border:1px solid var(--line);border-radius:10px;background:#030a12;color:#d8f0ff;font:12px/1.65 ui-monospace,SFMono-Regular,Consolas,monospace;tab-size:2;outline:none}
+.code-editor:focus{border-color:#57b8ff88;box-shadow:0 0 0 3px #57b8ff12}
+#repoSelect{width:100%;min-height:42px;padding:10px;border:1px solid var(--line);border-radius:8px;background:#071321;color:var(--text)}
+#codeResult a{color:var(--cyan);text-decoration:underline}
+@media(max-width:700px){.code-field{min-width:100%}.code-editor{min-height:260px}}
