@@ -49,8 +49,8 @@ test("parsePlan replaces empty and duplicate task identifiers",()=>{
  assert.deepEqual(plan.tasks.map(x=>x.id),["task-1","task-2"]);
  assert.equal(new Set(plan.tasks.map(x=>x.id)).size,2);
 });
-test("all advertised specialist roles are accepted",()=>{
+test("planner accepts specialist roles while enforcing the eight-worker cap",()=>{
  const roles=["architect","domain-expert","implementation-specialist","research-analyst","critic","security-reviewer","test-engineer","user-advocate","fact-checker","performance-engineer","accessibility-reviewer","data-engineer","api-integrator","documentation-writer","devops-engineer"];
  const plan=parsePlan(JSON.stringify({tasks:roles.map((role,i)=>({id:"r"+i,role,task:"Review "+role}))}));
- assert.deepEqual(plan.tasks.map(x=>x.role),roles);
+ assert.equal(plan.tasks.length,8);\n assert.deepEqual(plan.tasks.map(x=>x.role),roles.slice(0,8));
 });
