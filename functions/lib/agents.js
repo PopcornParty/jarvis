@@ -1,5 +1,4 @@
 const DEFAULT_MODEL="@cf/zai-org/glm-4.7-flash";
-const MAX_WORKERS=5;
 const MAX_TASKS=5;
 const MAX_TEXT=6000;
 
@@ -35,11 +34,12 @@ export function shouldOrchestrate(messages=[]){
  if(latest.length<180)return false;
  return /\b(build|implement|code|coding|program|debug|fix|refactor|architect|design|create an app|develop|feature|project|multiple files|repository|repo|system)\b/i.test(latest);
 }
-export async function runMultiAgent(env,messages){
+export async function runMultiAgent(env,messages,lessons=[]){
  const masterModel=env.JARVIS_MASTER_MODEL||env.JARVIS_MODEL||DEFAULT_MODEL;
  const workerModel=env.JARVIS_WORKER_MODEL||env.JARVIS_MODEL||DEFAULT_MODEL;
  const conversation=messages.slice(-6).map(m=>({role:m.role,content:String(m.content).slice(0,MAX_TEXT)}));
  const latest=conversation.filter(m=>m.role==="user").at(-1)?.content||"";
+ const learningContext=lessons.length?"\nAPPROVED OWNER LESSONS:\n"+lessons.map((x,i)=>(i+1)+". "+x).join("\n"):"";
  const planner=await ask(env,masterModel,[
   {role:"system",content:"You are the JARVIS Master AI planner. Decompose the user's request into up to five independent, non-overlapping specialist tasks that can safely run in parallel. Do not claim to use tools or edit repositories. Keep each task self-contained and concrete. Return ONLY valid JSON: {\"goal\":\"...\",\"tasks\":[{\"id\":\"...\",\"role\":\"...\",\"task\":\"...\"}]}. For simple work, create 2-3 tasks; for complex work, up to 5. Tasks should produce analysis or proposed artifacts, not claim execution."},
   {role:"user",content:conversation.map(m=>m.role.toUpperCase()+": "+m.content).join("\n\n")}
@@ -59,5 +59,24 @@ export async function runMultiAgent(env,messages){
   {role:"system",content:"You are the JARVIS Master AI. Combine specialist results into one accurate, useful answer. Resolve contradictions, remove duplication, identify missing work, and clearly distinguish recommendations from completed actions. Workers have no tools and may not claim code was changed or tested. Do not expose internal chain-of-thought. Keep the response focused."},
   {role:"user",content:`User's request:\n${latest}\n\nPlan:\n${plan.goal}\n\nSpecialist results:\n${workerResults.map(w=>`[ ${w.role} / ${w.id} ]\n${w.output}`).join("\n\n")}`}
  ],1300);
- return {reply:review||"The specialist workers finished, but the Master could not produce a final response. Please try again.",mode:"multi-agent",plan:{goal:plan.goal,tasks:plan.tasks.map(({id,role})=>({id,role}))},workers:workerResults.map(w=>({id:w.id,role:w.role,status:w.output.startsWith("Worker failed:")?"failed":"completed"}))};
+ let finalReply=review;
+ if(review){
+  try{
+   const audit=await ask(env,masterModel,[
+    {role:"system",content:"You are a strict quality auditor. Evaluate the draft against the user's request for completeness, correctness, consistency, unsupported claims, safety and false claims of actions. Return ONLY JSON: {\"score\":0-10,\"issues\":[\"...\"]}. Be conservative."},
+    {role:"user",content:"Request:\n"+latest+"\n\nDraft:\n"+review}
+   ],350);
+   const cleaned=audit.replace(/^```(?:json)?\s*/i,"").replace(/\s*```$/,"");
+   const start=cleaned.indexOf("{"),end=cleaned.lastIndexOf("}");
+   const assessment=start>=0&&end>start?JSON.parse(cleaned.slice(start,end+1)):null;
+   if(assessment&&Number(assessment.score)<8&&Array.isArray(assessment.issues)&&assessment.issues.length){
+    const revised=await ask(env,masterModel,[
+     {role:"system",content:"Revise the draft to fix the listed issues. Preserve correct content, avoid unsupported claims, and return only the final answer."},
+     {role:"user",content:"Request:\n"+latest+"\n\nDraft:\n"+review+"\n\nIssues:\n"+assessment.issues.slice(0,6).join("\n")}
+    ],1400);
+    if(revised)finalReply=revised;
+   }
+  }catch(error){console.error("[JARVIS quality audit]",error?.message||error)}
+ }
+ return {reply:finalReply||"The specialist workers finished, but the Master could not produce a final response. Please try again.",mode:"multi-agent",plan:{goal:plan.goal,tasks:plan.tasks.map(({id,role})=>({id,role}))},workers:workerResults.map(w=>({id:w.id,role:w.role,status:w.output.startsWith("Worker failed:")?"failed":"completed"}))};
 }
