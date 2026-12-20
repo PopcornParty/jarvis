@@ -21,7 +21,7 @@ $("#settingsButton").addEventListener("click",()=>$("#settingsDialog").showModal
 document.querySelectorAll(".nav-item").forEach(b=>b.addEventListener("click",()=>{document.querySelectorAll(".nav-item").forEach(x=>x.classList.toggle("active",x===b));["assistant","research","memory"].forEach(v=>$("#"+v+"View").classList.toggle("hidden",b.dataset.view!==v));if(b.dataset.view==="memory")loadMemories()}));
 function stopRecognition(){if(recognition){const old=recognition;recognition=null;try{old.onend=null;old.stop()}catch{}}}
 function startRecognition(){
- if(!callActive||micMuted||assistantSpeaking||recognition)return;
+ if(!callActive||micMuted||recognition)return;
  const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
  if(!SR){setCallState("Voice unavailable","This browser doesn't support speech recognition. Use the text box instead.");return}
  const rec=new SR();recognition=rec;rec.lang="en-GB";rec.interimResults=true;rec.continuous=true;let finalText="";
