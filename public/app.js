@@ -4,7 +4,7 @@ let history=[],activeRequest=null,chatPreferences=[],lastAssistantReply="",recog
 function timeLabel(){return new Intl.DateTimeFormat(undefined,{hour:"2-digit",minute:"2-digit"}).format(new Date())}
 function addMessage(role,text,label){const row=document.createElement("div"),avatar=document.createElement("div"),wrap=document.createElement("div"),sender=document.createElement("span"),bubble=document.createElement("div"),stamp=document.createElement("span");row.className="message "+(role==="user"?"user-message":"assistant-message");avatar.className="avatar";avatar.textContent=role==="user"?"Y":"J";wrap.className="bubble-wrap";sender.className="sender";sender.textContent=role==="user"?"YOU":"JARVIS";bubble.className="bubble";bubble.textContent=text;stamp.className="message-time";stamp.textContent=label||timeLabel();wrap.append(sender,bubble,stamp);row.append(avatar,wrap);messages.append(row);messages.scrollTop=messages.scrollHeight;return bubble}
 function setBusy(v){$("#systemStatus").textContent=v?"PROCESSING":"STANDBY";$("#statusDot").classList.toggle("working",v);$("#coreMessage").textContent=v?"Processing request":"Intelligence system ready";form.querySelector(".send-button").disabled=v}
-function setCallState(state,detail){$("#voiceTitle").textContent=state;$("#voiceSubtitle").textContent=detail;$("#voiceVisual").classList.toggle("listening",state==="Listening…");$("#voiceVisual").classList.toggle("speaking",state==="JARVIS is speaking",);$("#voiceVisual").classList.toggle("thinking",state==="Thinking…")}
+function setCallState(state,detail){$("#voiceTitle").textContent=state;$("#voiceSubtitle").textContent=detail;$("#voiceVisual").classList.toggle("listening",state==="Listening…");$("#voiceVisual").classList.toggle("speaking",state==="JARVIS is speaking",);$("#voiceVisual").classList.toggle("thinking",false)}
 function updateTranscript(who,text){const el=$("#voiceTranscript");if(el.textContent==="Your conversation transcript will appear here.")el.textContent="";const line=document.createElement("p");line.className="transcript-line";const b=document.createElement("b");b.textContent=who+": ";line.append(b,document.createTextNode(text));el.append(line);el.scrollTop=el.scrollHeight}
 let voiceGeneration=0,activeAudio=null,activeAudioSource=null,voiceAudioContext=null,activeTtsController=null,voiceFinalText="",voiceInterimText="",voiceSilenceTimer=null,recognitionWanted=false;
 function speakWithBrowserVoice(text){
@@ -111,7 +111,7 @@ function startRecognition(){
    clearTimeout(voiceSilenceTimer);const chunk=(voiceFinalText||voiceInterimText).trim();voiceFinalText="";voiceInterimText="";
    voiceQueue=voiceQueue.then(()=>callActive&&!activeRequest?sendMessage(chunk,{fromCall:true}):undefined).catch(()=>{});
   }
-  if(callActive&&recognitionWanted){clearTimeout(restartTimer);restartTimer=setTimeout(()=>{if(callActive&&!micMuted&&!recognition)startRecognition()},300)}
+  if(callActive&&recognitionWanted){clearTimeout(restartTimer);restartTimer=setTimeout(()=>{if(callActive&&!recognition)startRecognition()},300)}
  };
  try{rec.start()}catch{if(recognition===rec)recognition=null;clearTimeout(restartTimer);restartTimer=setTimeout(startRecognition,500)}
 }
