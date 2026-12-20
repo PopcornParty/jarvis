@@ -30,7 +30,7 @@ GitHub OAuth requests `repo` and `workflow` scopes. GitHub will show the permiss
 - Chat, memory, and GitHub endpoints require a signed server-side session for the PopcornParty account. The browser receives only an HttpOnly session cookie.
 - Saved memory is partitioned by a browser/device identifier as well as the owner account. Device IDs are for separation, not an authentication factor; the owner-only session is the security boundary.
 - GitHub Actions checks run on pull requests according to the repository workflow.
-- Long-term memory is saved only when the user explicitly adds it. Memories are scoped to the connected GitHub login, injected into chat as context, and can be individually or collectively deleted.
+- Long-term memory is saved only when the user explicitly adds it. Memories are scoped to the connected GitHub login and the current browser/device, injected into chat as context, and can be individually or collectively deleted from that device.
 - Features requiring D1 or OAuth are reported unavailable until their bindings and secrets exist.
 
 ## Deploy
