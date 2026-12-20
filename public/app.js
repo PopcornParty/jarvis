@@ -10,10 +10,19 @@ let voiceGeneration=0,activeAudio=null,activeAudioSource=null,voiceAudioContext=
 function speakWithBrowserVoice(text){
  return new Promise((resolve,reject)=>{
   if(!("speechSynthesis" in window)||!("SpeechSynthesisUtterance" in window)){reject(Error("This browser does not support device speech."));return}
+  const engine=window.speechSynthesis;
   const utterance=new SpeechSynthesisUtterance(text);
-  utterance.onend=()=>resolve();
-  utterance.onerror=e=>e.error==="canceled"||e.error==="interrupted"?resolve():reject(Error("The device voice could not play."));
-  window.speechSynthesis.speak(utterance);
+  utterance.lang="en-GB";
+  utterance.volume=1;
+  utterance.rate=1;
+  utterance.pitch=1;
+  let settled=false;
+  const finish=(error)=>{if(settled)return;settled=true;clearTimeout(watchdog);error?reject(error):resolve()};
+  const watchdog=setTimeout(()=>finish(Error("Safari did not start audio playback. Tap the voice button again and check the iPhone audio route.")),8000);
+  utterance.onstart=()=>{if(callActive)setCallState("JARVIS is speaking","Audio playback started.")};
+  utterance.onend=()=>finish();
+  utterance.onerror=e=>finish(e.error==="canceled"||e.error==="interrupted"?null:Error("Safari could not play the iPhone voice."));
+  try{engine.resume();engine.speak(utterance)}catch(e){finish(e)}
  });
 }
 async function speak(text,{resumeListening=true}={}){
