@@ -6,48 +6,48 @@ function addMessage(role,text,label){const row=document.createElement("div"),ava
 function setBusy(v){$("#systemStatus").textContent=v?"PROCESSING":"STANDBY";$("#statusDot").classList.toggle("working",v);$("#coreMessage").textContent=v?"Processing request":"Intelligence system ready";form.querySelector(".send-button").disabled=v}
 function setCallState(state,detail){$("#voiceTitle").textContent=state;$("#voiceSubtitle").textContent=detail;$("#voiceVisual").classList.toggle("listening",state==="Listening…");$("#voiceVisual").classList.toggle("speaking",state==="JARVIS is speaking",);$("#voiceVisual").classList.toggle("thinking",state==="Thinking…")}
 function updateTranscript(who,text){const el=$("#voiceTranscript");if(el.textContent==="Your conversation transcript will appear here.")el.textContent="";const line=document.createElement("p");line.className="transcript-line";const b=document.createElement("b");b.textContent=who+": ";line.append(b,document.createTextNode(text));el.append(line);el.scrollTop=el.scrollHeight}
-let activeAudio=null,ttsController=null,activeAudioUrl=null,voiceGeneration=0;
+let activeAudio=null,ttsController=null,activeAudioUrl=null,voiceGeneration=0,thinkingVoiceTimer=null;
 function chooseDeviceVoice(){
  const voices=window.speechSynthesis?.getVoices?.()||[];
  const british=voices.filter(v=>/^en-GB/i.test(v.lang));
  const preferred=british.find(v=>/natural|enhanced|premium|google|microsoft|serena|oliver|daniel|kate/i.test(v.name));
  return preferred||british[0]||voices.find(v=>/^en/i.test(v.lang))||null;
 }
-function speak(text){
+function speak(text,{resumeListening=true}={}){
  if(!callActive||!window.speechSynthesis)return;
  const synth=window.speechSynthesis,id=++voiceGeneration;
  stopRecognition();synth.cancel();assistantSpeaking=true;setCallState("JARVIS is speaking","Using your device's built-in voice — no paid service.");
  const clean=String(text).replace(/\s+/g," ").trim();
  const chunks=clean.match(/[^.!?]+[.!?]+|[^.!?]+$/g)||[clean];
  let index=0;
- const finish=()=>{if(id!==voiceGeneration)return;assistantSpeaking=false;activeAudio=null;if(callActive){setCallState(micMuted?"Microphone muted":"Listening…",micMuted?"Unmute when you're ready to speak.":"I'm listening for your next message.");startRecognition()}};
+ const finish=()=>{if(id!==voiceGeneration)return;assistantSpeaking=false;activeAudio=null;if(callActive&&resumeListening){setCallState(micMuted?"Microphone muted":"Listening…",micMuted?"Unmute when you're ready to speak.":"I'm listening for your next message.");startRecognition()}};
  const next=()=>{
   if(id!==voiceGeneration||!callActive)return;
   if(index>=chunks.length){finish();return}
   const part=chunks[index++].trim();if(!part){next();return}
-  const utterance=new SpeechSynthesisUtterance(part);utterance.lang="en-GB";utterance.rate=0.94;utterance.pitch=1;utterance.volume=1;
+  const utterance=new SpeechSynthesisUtterance(part);utterance.lang="en-GB";utterance.rate=0.98;utterance.pitch=1;utterance.volume=1;
   const voice=chooseDeviceVoice();if(voice)utterance.voice=voice;
   utterance.onend=next;utterance.onerror=e=>{if(e.error!=="canceled"&&e.error!=="interrupted")next()};
   synth.speak(utterance);
  };
  next();
 }
-function stopVoiceOutput(){voiceGeneration++;if(window.speechSynthesis)window.speechSynthesis.cancel();assistantSpeaking=false;}
+function stopVoiceOutput(){clearInterval(thinkingVoiceTimer);thinkingVoiceTimer=null;voiceGeneration++;if(window.speechSynthesis)window.speechSynthesis.cancel();assistantSpeaking=false;}
 async function sendMessage(text,{fromCall=false}={}){
  const clean=text.trim();if(!clean)return;
  const correction=/\b(?:you )?(?:don'?t|do not) need to say that\b|\bstop narrating\b|\bskip the play[- ]by[- ]play\b/i.test(clean);
  if(correction){const preference="Do not narrate routine actions or announce obvious progress. Work quietly, then give a concise result when there is something useful to report.";if(!chatPreferences.includes(preference))chatPreferences.push(preference);const note="Got it. I’ll skip routine play-by-play for the rest of this chat and focus on the result.";addMessage("user",clean);addMessage("assistant",note);history.push({role:"user",content:clean},{role:"assistant",content:note});lastAssistantReply=note;if(fromCall){updateTranscript("YOU",clean);updateTranscript("JARVIS",note);speak(note)}return;}
  if(fromCall){updateTranscript("YOU",clean)}
- addMessage("user",clean);history.push({role:"user",content:clean});promptBox.value="";promptBox.style.height="auto";setBusy(true);if(callActive)setCallState("Thinking…","Working on your request.");const pending=addMessage("assistant","Understanding your request…","JARVIS IS THINKING");pending.classList.add("typing");const thinkingMessages=["Working through the details…","Planning the response…","Putting the answer together…"];let thinkingIndex=0;clearInterval(thinkingTimer);thinkingTimer=setInterval(()=>{if(pending.classList.contains("typing"))pending.textContent=thinkingMessages[thinkingIndex++%thinkingMessages.length]},1800);
+ addMessage("user",clean);history.push({role:"user",content:clean});promptBox.value="";promptBox.style.height="auto";setBusy(true);if(callActive){setCallState("Thinking…","Putting together a concise answer.");stopVoiceOutput();const fillers=["Right, give me a moment to put that together.","I’m checking the details before I answer.","Nearly there — I’m pulling the answer together."];let fillerIndex=0;speak(fillers[fillerIndex++%fillers.length],{resumeListening:false});thinkingVoiceTimer=setInterval(()=>{if(callActive&&activeRequest&&!assistantSpeaking)speak(fillers[fillerIndex++%fillers.length],{resumeListening:false})},8500)}const pending=addMessage("assistant","Understanding your request…","JARVIS IS THINKING");pending.classList.add("typing");const thinkingMessages=["Working through the details…","Planning the response…","Putting the answer together…"];let thinkingIndex=0;clearInterval(thinkingTimer);thinkingTimer=setInterval(()=>{if(pending.classList.contains("typing"))pending.textContent=thinkingMessages[thinkingIndex++%thinkingMessages.length]},1800);
  try{activeRequest=new AbortController();const r=await fetch("/api/chat",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({messages:history.slice(-8),chatPreferences}),signal:activeRequest.signal});if(!r.ok){const d=await r.json().catch(()=>({}));throw Error(d.error||"AI service unavailable")}
  let reply="";
  if(r.headers.get("content-type")?.includes("text/event-stream")&&r.body){
   const reader=r.body.getReader(),decoder=new TextDecoder();let buffer="";
   while(true){const {value,done}=await reader.read();if(done)break;buffer+=decoder.decode(value,{stream:true});const parts=buffer.split(/\r?\n/);buffer=parts.pop()||"";for(const line of parts){if(!line.startsWith("data:"))continue;const raw=line.slice(5).trim();if(!raw||raw==="[DONE]")continue;try{const item=JSON.parse(raw);const token=item.response??item.choices?.[0]?.delta?.content??"";if(token){reply+=token;clearInterval(thinkingTimer);pending.textContent=reply;pending.classList.remove("typing");messages.scrollTop=messages.scrollHeight}}catch{}}}
- }else{const d=await r.json();reply=d.reply||""}clearInterval(thinkingTimer);
- if(!reply.trim())throw Error("The AI model returned an empty response.");history.push({role:"assistant",content:reply});lastAssistantReply=reply;pending.textContent=reply;pending.classList.remove("typing");pending.parentElement.querySelector(".message-time").textContent=timeLabel();if(callActive){updateTranscript("JARVIS",reply);speak(reply)}}
- catch(e){clearInterval(thinkingTimer);pending.textContent=e.message;pending.classList.remove("typing");pending.parentElement.querySelector(".message-time").textContent="CONNECTION STATUS";history.pop();if(callActive){updateTranscript("JARVIS",e.message);setCallState("Connection issue","Try speaking again in a moment.");startRecognition()}}
- finally{clearInterval(thinkingTimer);thinkingTimer=null;activeRequest=null;setBusy(false)}
+ }else{const d=await r.json();reply=d.reply||""}clearInterval(thinkingTimer);clearInterval(thinkingVoiceTimer);thinkingVoiceTimer=null;
+ if(!reply.trim())throw Error("The AI model returned an empty response.");history.push({role:"assistant",content:reply});lastAssistantReply=reply;pending.textContent=reply;pending.classList.remove("typing");pending.parentElement.querySelector(".message-time").textContent=timeLabel();if(callActive){updateTranscript("JARVIS",reply);stopVoiceOutput();speak(reply)}}
+ catch(e){clearInterval(thinkingTimer);clearInterval(thinkingVoiceTimer);thinkingVoiceTimer=null;pending.textContent=e.message;pending.classList.remove("typing");pending.parentElement.querySelector(".message-time").textContent="CONNECTION STATUS";history.pop();if(callActive){updateTranscript("JARVIS",e.message);setCallState("Connection issue","Try speaking again in a moment.");startRecognition()}}
+ finally{clearInterval(thinkingTimer);clearInterval(thinkingVoiceTimer);thinkingVoiceTimer=null;thinkingTimer=null;activeRequest=null;setBusy(false)}
 }
 form.addEventListener("submit",e=>{e.preventDefault();sendMessage(promptBox.value)});promptBox.addEventListener("keydown",e=>{if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();form.requestSubmit()}});promptBox.addEventListener("input",()=>{promptBox.style.height="auto";promptBox.style.height=Math.min(promptBox.scrollHeight,140)+"px"});
 $("#clearChat").addEventListener("click",()=>{activeRequest?.abort();activeRequest=null;clearInterval(thinkingTimer);thinkingTimer=null;setBusy(false);history=[];chatPreferences=[];lastAssistantReply="";stopVoiceOutput();messages.replaceChildren();addMessage("assistant","Session cleared. Ready for your next instruction.","SYSTEM")});
