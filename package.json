@@ -1,0 +1,10 @@
+{
+  "name": "popcorn-jarvis",
+  "version": "0.1.0",
+  "private": true,
+  "description": "A cloud-hosted personal AI assistant for desktop and mobile",
+  "scripts": {
+    "check": "node --check public/app.js && node --check api/chat.js && node --check api/health.js"
+  },
+  "engines": { "node": ">=20" }
+}
