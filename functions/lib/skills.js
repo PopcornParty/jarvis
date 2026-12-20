@@ -5,6 +5,7 @@ export function getSkills(env={}) {
  return [
   {id:"conversation",name:"Conversation",description:"Answer questions and work with the conversation context.",available:Boolean(env.AI)},
   {id:"reasoning",name:"Task planning",description:"Break goals into steps, compare approaches, and check assumptions.",available:Boolean(env.AI)},
+  {id:"multi-agent",name:"Multi-agent orchestration",description:"A Master AI plans complex tasks, up to five specialist workers contribute in parallel, and the Master reviews and combines their results.",available:Boolean(env.AI)},
   {id:"web-research",name:"Web research",description:"Search public web results and provide source links.",available:true},
   {id:"github-coding",name:"GitHub coding",description:"Inspect files and propose branch-based changes with draft pull requests.",available:github},
   {id:"long-term-memory",name:"Long-term memory",description:"Store and retrieve user-approved facts across sessions.",available:db}
