@@ -2,7 +2,7 @@ import { getSession, json } from "../../lib/security.js";
 export async function onRequestGet({request,env}) {
  const s=await getSession(request,env); if(!s)return json({error:"Connect GitHub first."},401);
  const u=new URL(request.url),repo=u.searchParams.get("repo"),path=u.searchParams.get("path"),ref=u.searchParams.get("ref");
- if(!repo||!path||repo.length>200||path.length>500||! /^[A-Za-z0-9_.-]+\\/[A-Za-z0-9_.-]+$/.test(repo)||path.startsWith("/")||path.split("/").includes(".."))return json({error:"A valid repository and file path are required."},400);
+ if(!repo||!path||repo.length>200||path.length>500||! /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(repo)||path.startsWith("/")||path.split("/").includes(".."))return json({error:"A valid repository and file path are required."},400);
  const target=new URL(`https://api.github.com/repos/${repo}/contents/${path.split("/").map(encodeURIComponent).join("/")}`);
  if(ref)target.searchParams.set("ref",ref);
  const r=await fetch(target,{headers:{Authorization:`Bearer ${s.access_token}`,Accept:"application/vnd.github+json","X-GitHub-Api-Version":"2022-11-28","User-Agent":"JARVIS"}});
