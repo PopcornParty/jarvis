@@ -6,5 +6,8 @@
   "scripts": {
     "check": "node --check public/app.js && node --check functions/api/chat.js && node --check functions/api/health.js"
   },
-  "engines": { "node": "20.x" }
+  "engines": {
+    "node": "20.x"
+  },
+  "type": "module"
 }
