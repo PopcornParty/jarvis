@@ -25,8 +25,8 @@ GitHub OAuth requests `repo` and `workflow` scopes. GitHub will show the permiss
 
 ## Features and safety
 - Chat and browser speech input/output.
-- Web research searches public DuckDuckGo results. Search results are leads; open and verify original sources. This is not a full browser or crawler.
-- Coding workspace lists up to 500 authorised repositories, reads a file, and submits a complete replacement as a new branch and draft pull request after an explicit confirmation. It does not execute arbitrary shell commands or merge automatically.
+- Web research is owner-authenticated and searches public DuckDuckGo results. Search results are leads; open and verify original sources. This is not a full browser or crawler.
+- Coding workspace lists up to 500 authorised repositories, reads one text file at a time, and submits a complete replacement as a new branch and draft pull request after an explicit confirmation. It is a file editor, not yet an autonomous coding agent: it does not inspect a whole project, run tests, execute shell commands, or merge automatically.
 - Chat, memory, and GitHub endpoints require a signed server-side session for the PopcornParty account. The browser receives only an HttpOnly session cookie.
 - Saved memory is partitioned by a browser/device identifier as well as the owner account. Device IDs are for separation, not an authentication factor; the owner-only session is the security boundary.
 - GitHub Actions checks run on pull requests according to the repository workflow.
