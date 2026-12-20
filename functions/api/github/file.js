@@ -8,6 +8,7 @@ export async function onRequestGet({request,env}) {
  const r=await fetch(target,{headers:{Authorization:`Bearer ${s.access_token}`,Accept:"application/vnd.github+json","X-GitHub-Api-Version":"2022-11-28","User-Agent":"JARVIS"}});
  const d=await r.json(); if(!r.ok)return json({error:d.message||"File lookup failed."},r.status);
  if(Array.isArray(d)||d.type!=="file")return json({error:"The requested path is not a single file."},400);
+ if(d.encoding!=="base64"||typeof d.content!=="string"||d.size>500000)return json({error:"Only text files smaller than 500 KB can be opened in this editor."},415);
  const bytes=Uint8Array.from(atob(d.content.replace(/\\s/g,"")),c=>c.charCodeAt(0));
  return json({repo,path,sha:d.sha,content:new TextDecoder().decode(bytes),default_branch:d._links?.git||null});
 }
