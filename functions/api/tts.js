@@ -1,5 +1,6 @@
 export async function onRequestPost({request,env}) {
  const headers={"Cache-Control":"no-store","X-Content-Type-Options":"nosniff"};
+ if(env.JARVIS_TTS_ENABLED!=="true")return Response.json({error:"Natural voice is disabled until its usage cost is explicitly approved."},{status:503,headers});
  if(!env.AI||typeof env.AI.run!=="function")return Response.json({error:"Voice service is not configured."},{status:503,headers});
  let body;try{body=await request.json()}catch{return Response.json({error:"Invalid request."},{status:400,headers})}
  const text=typeof body?.text==="string"?body.text.trim():"";
