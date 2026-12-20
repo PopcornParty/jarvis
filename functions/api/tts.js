@@ -5,7 +5,7 @@ export async function onRequestPost({request,env}) {
  const text=typeof body?.text==="string"?body.text.trim():"";
  if(!text||text.length>1800)return Response.json({error:"Text must be between 1 and 1800 characters."},{status:400,headers});
  try{
-  const audio=await env.AI.run("@cf/deepgram/aura-1",{text,speaker:"angus",encoding:"mp3"},{returnRawResponse:true});
+  const audio=await env.AI.run("@cf/deepgram/aura-1",{text,speaker:"helios",encoding:"mp3"},{returnRawResponse:true});
   if(audio instanceof Response)return new Response(audio.body,{status:200,headers:{...headers,"Content-Type":audio.headers.get("Content-Type")||"audio/mpeg"}});
   if(audio instanceof ReadableStream)return new Response(audio,{status:200,headers:{...headers,"Content-Type":"audio/mpeg"}});
   return new Response(audio,{status:200,headers:{...headers,"Content-Type":"audio/mpeg"}});
