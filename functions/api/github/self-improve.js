@@ -6,7 +6,8 @@ const BLOCKED=/^(functions\/api\/(auth|github|security)|functions\/lib\/security
 function allowedPath(path){
  return typeof path==="string" && path.length<=240 && !path.startsWith("/") &&
   !path.split("/").includes("..") && !BLOCKED.test(path) &&
-  /^(public\/.*\.(js|css|html)|functions\/(lib|api)\/.*\.js)$/.test(path);
+  (/^public\/.*\.(js|css|html)$/.test(path) ||
+   /^functions\/lib\/(agents|knowledge|principal)\.js$/.test(path));
 }
 function parseChanges(raw){
  if(typeof raw!=="string")return null;
