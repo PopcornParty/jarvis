@@ -4,7 +4,7 @@
   "private": true,
   "description": "A cloud-hosted personal AI assistant for desktop and mobile",
   "scripts": {
-    "check": "node --check public/app.js && node --check functions/api/chat.js && node --check functions/api/health.js"
+    "check": "node --check public/app.js && node --check functions/api/chat.js && node --check functions/api/health.js && node --check functions/lib/identity.js && node --check functions/lib/skills.js"
   },
   "engines": {
     "node": "20.x"
