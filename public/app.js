@@ -99,6 +99,7 @@ $("#clearChat").addEventListener("click", () => {
   addMessage("assistant", "Session cleared. Ready for your next instruction.", "SYSTEM");
 });
 $("#settingsButton").addEventListener("click", () => $("#settingsDialog").showModal());
+$("#openRepo").addEventListener("click", () => window.open("https://github.com/PopcornParty/jarvis", "_blank", "noopener,noreferrer"));
 document.querySelectorAll(".nav-item").forEach(button => button.addEventListener("click", () => {
   document.querySelectorAll(".nav-item").forEach(item => item.classList.toggle("active", item === button));
   ["assistant", "coding", "memory"].forEach(view => $("#" + view + "View").classList.toggle("hidden", button.dataset.view !== view));
