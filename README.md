@@ -2,63 +2,68 @@
 
 A cloud-hosted personal AI assistant designed for desktop and mobile, with an Iron Man-inspired command-centre interface.
 
-## Current status — 0.1.0
+## Current status — 0.2.0
 
 - Responsive PC and iPhone interface
 - Chat UI and browser speech input
-- Vercel serverless health endpoint
-- Secure OpenAI-compatible chat adapter
+- Cloudflare Pages static hosting
+- Cloudflare Pages Functions for API routes
+- Cloudflare Workers AI binding for inference
 - GitHub Actions syntax checks
-- AI provider intentionally not configured by default
-- Coding agent and persistent memory are planned, not yet operational
+- GitHub repository coding agent and persistent memory are still planned; they are not yet operational
 
 ## Architecture
 
-- **Frontend:** static HTML, CSS and browser JavaScript
-- **Backend:** Vercel serverless functions (Node.js)
-- **AI adapter:** configurable OpenAI-compatible HTTPS endpoint
-- **CI:** GitHub Actions
-- **Future coding agent:** model-driven planner + GitHub repository tools + isolated build/test runner + audited change reports
-- **Future memory:** persistent database with per-user authentication and access controls
+- **Website:** Cloudflare Pages, serving the `public/` directory
+- **Backend:** Cloudflare Pages Functions in `functions/api/`
+- **AI:** Cloudflare Workers AI binding named `AI`
+- **Model:** defaults to `@cf/zai-org/glm-4.7-flash`; override with the `JARVIS_MODEL` environment variable if needed
+- **Source and CI:** GitHub and GitHub Actions
+- **Future memory:** Cloudflare D1, to be added after the initial deployment is verified
+- **Future coding agent:** authenticated GitHub integration + planner + branch-based edits + isolated build/test runner
 
-## Deploy to Vercel
+## Deploy to Cloudflare Pages
 
-1. Import this repository into Vercel.
-2. Keep the project root at the repository root.
-3. Deploy with the default static output and serverless API functions.
-4. The dashboard and health endpoint work without an AI provider.
+1. In Cloudflare, open **Workers & Pages** and create a Pages project.
+2. Connect the GitHub repository `PopcornParty/jarvis`.
+3. Set the production branch to `main`.
+4. Set **Framework preset** to `None`.
+5. Leave the build command empty.
+6. Set the build output directory to `public`.
+7. Deploy.
 
-## Activate chat
+The Pages Functions are discovered from the root-level `functions/` directory.
 
-In Vercel → Project → Settings → Environment Variables, configure:
+## Enable Workers AI
 
-- `AI_BASE_URL`: HTTPS base URL for an OpenAI-compatible API (for example, a provider's documented v1 endpoint)
-- `AI_MODEL`: exact model identifier supported by that provider
-- `AI_API_KEY`: provider credential
+In the Pages project settings, open **Bindings** and add a Workers AI binding:
 
-Redeploy after adding variables. Never put secrets in frontend code, commit them, or paste them into chat.
+- Variable name: `AI`
+- Binding type: **Workers AI**
 
-**Cost note:** the application code is free to host within platform allowances. Model inference is a separate service and may have quotas, rate limits or costs. This project does not claim unlimited hosted AI.
+Save and redeploy. The `/api/health` endpoint reports whether the binding is present. If the chosen model is unavailable on the account, set `JARVIS_MODEL` to a model enabled for that account.
 
-## Local syntax checks
+## Verify
 
-Requires Node.js 20 or newer:
+- Open `https://YOUR-PAGES-DOMAIN.pages.dev/` for the website.
+- Open `https://YOUR-PAGES-DOMAIN.pages.dev/api/health` for the backend status.
+- Send a short message in the chat to verify inference.
 
-```bash
-npm run check
-```
+## Cost and limits
+
+The application can run within Cloudflare's free allowances, but Workers AI, Pages Functions and GitHub Actions have quotas and usage limits. No unlimited usage is promised. Check the current Cloudflare dashboard for account-specific limits.
 
 ## Security principles
 
-- Never expose provider credentials to the browser.
-- Never execute model-generated shell commands in the Vercel request process.
+- Keep credentials in Cloudflare bindings/secrets, never in browser code or Git.
+- Do not execute model-generated shell commands inside a request handler.
 - The future coding agent must use scoped GitHub permissions, isolated runners, branch-based changes, tests and explicit controls for destructive actions.
-- Add authentication before storing private conversations or allowing account-level GitHub actions.
+- Add authentication before storing private conversations or enabling account-level GitHub actions.
 
 ## Roadmap
 
-1. Provider selection and real model verification
-2. Authentication and persistent memory
-3. GitHub OAuth / App integration with least privilege
-4. Coding agent planning, repository editing and isolated Actions runner
-5. Voice output and improved speech interaction
+1. Verify Pages deployment and Workers AI chat
+2. Add D1-backed memory and user authentication
+3. Add secure GitHub App/OAuth integration
+4. Build the repository coding agent and isolated Actions runner
+5. Add voice output and richer speech interaction
