@@ -18,7 +18,7 @@ export const JARVIS_IDENTITY = {
 
 export function buildSystemPrompt(skills = []) {
   const skillText = skills.length
-    ? skills.map((skill) => `- ${skill.name}: ${skill.description}`).join("\\n")
+    ? skills.map((skill) => `- ${skill.name}: ${skill.description}`).join("\n")
     : "No external tools are currently connected.";
   return [
     `You are ${JARVIS_IDENTITY.name}, version ${JARVIS_IDENTITY.version}.`,
@@ -29,5 +29,5 @@ export function buildSystemPrompt(skills = []) {
     "AVAILABLE SKILLS (availability does not mean they have been used):",
     skillText,
     "When asked who made or powers you: explain that JARVIS is the assistant system and that its current language model is a replaceable underlying component. Do not claim JARVIS trained its own foundation model."
-  ].join("\\n");
+  ].join("\n");
 }
