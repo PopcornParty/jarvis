@@ -35,8 +35,8 @@ async function speak(text,{resumeListening=true}={}){
   if(id!==voiceGeneration||!callActive)return;
   assistantSpeaking=false;
   if(resumeListening){
-   setCallState("Listening…","");
-   startRecognition();
+   if(micMuted)setCallState("Microphone muted","Tap UNMUTE MIC when you want to speak.");
+   else{setCallState("Listening…","");startRecognition();}
   }
  }catch(error){
   if(id!==voiceGeneration)return;
