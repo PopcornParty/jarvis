@@ -25,7 +25,6 @@ test("simple chat stays on the direct path",()=>{
 test("substantial engineering and research tasks use orchestration",()=>{
  assert.equal(shouldOrchestrate([{role:"user",content:"Please implement a complete new feature in this repository, inspect the existing architecture, add robust tests, handle error cases, and explain how to deploy it safely."}]),true);
 });
-
 test("parsePlan accepts the expanded engineering disciplines",()=>{
  const plan=parsePlan(JSON.stringify({tasks:[{role:"performance-engineer",task:"Profile hot paths"},{role:"accessibility-reviewer",task:"Check keyboard use"},{role:"devops-engineer",task:"Review deployment"}]}));
  assert.deepEqual(plan.tasks.map(x=>x.role),["performance-engineer","accessibility-reviewer","devops-engineer"]);
@@ -40,7 +39,6 @@ test("latest user message controls orchestration routing",()=>{
  assert.equal(shouldOrchestrate([{role:"user",content:"Hi"},{role:"assistant",content:"Let me code a long thing"}]),false);
  assert.equal(shouldOrchestrate([{role:"user",content:"Please help me fix and debug this large repository project with a complete implementation and regression tests."}]),true);
 });
-
 test("parsePlan replaces empty and duplicate task identifiers",()=>{
  const plan=parsePlan(JSON.stringify({tasks:[
   {id:"!!!",role:"architect",task:"Plan"},
@@ -52,5 +50,6 @@ test("parsePlan replaces empty and duplicate task identifiers",()=>{
 test("planner accepts specialist roles while enforcing the eight-worker cap",()=>{
  const roles=["architect","domain-expert","implementation-specialist","research-analyst","critic","security-reviewer","test-engineer","user-advocate","fact-checker","performance-engineer","accessibility-reviewer","data-engineer","api-integrator","documentation-writer","devops-engineer"];
  const plan=parsePlan(JSON.stringify({tasks:roles.map((role,i)=>({id:"r"+i,role,task:"Review "+role}))}));
- assert.equal(plan.tasks.length,8);\n assert.deepEqual(plan.tasks.map(x=>x.role),roles.slice(0,8));
+ assert.equal(plan.tasks.length,8);
+ assert.deepEqual(plan.tasks.map(x=>x.role),roles.slice(0,8));
 });
