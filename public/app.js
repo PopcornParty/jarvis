@@ -36,7 +36,7 @@ function setBusy(busy) {
   $("#systemStatus").textContent = busy ? "PROCESSING" : "STANDBY";
   $("#statusDot").style.background = busy ? "#65caff" : "#e6a64c";
   $("#statusDot").style.boxShadow = busy ? "0 0 10px #65caff" : "0 0 10px #e6a64c";
-  $("#coreMessage").textContent = busy ? "Processing request" : "Awaiting AI provider";
+  $("#coreMessage").textContent = busy ? "Processing request" : "Awaiting Cloudflare AI";
 }
 async function sendMessage(text) {
   const clean = text.trim();
@@ -59,7 +59,7 @@ async function sendMessage(text) {
     addMessage("assistant", answer);
   } catch (error) {
     const explanation = error.message.includes("not configured")
-      ? "My interface and backend are working, but my AI provider has not been connected yet. Configure a supported provider securely in Vercel to activate live reasoning. No fake response has been generated."
+      ? "My interface and backend are working, but my AI provider has not been connected yet. Connect the Cloudflare Workers AI binding to activate live reasoning. No fake response has been generated."
       : error.message;
     addMessage("assistant", explanation, "CONNECTION STATUS");
     history.pop();
@@ -100,7 +100,7 @@ fetch("/api/health").then(r=>r.json()).then(data=>{
   $("#systemStatus").textContent = data.aiConfigured ? "AI READY" : "CORE ONLINE";
   $("#statusDot").style.background = data.aiConfigured ? "#55e3a5" : "#e6a64c";
   $("#statusDot").style.boxShadow = data.aiConfigured ? "0 0 10px #55e3a5" : "0 0 10px #e6a64c";
-  $("#coreMessage").textContent = data.aiConfigured ? "AI provider connected" : "Awaiting AI provider";
+  $("#coreMessage").textContent = data.aiConfigured ? "Cloudflare AI connected" : "Awaiting Cloudflare AI";
 }).catch(()=>{
   $("#healthValue").textContent = "UNREACHABLE";
   $("#systemStatus").textContent = "OFFLINE";
