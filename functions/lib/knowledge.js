@@ -97,7 +97,7 @@ const entries = [
 - Distinguish a plan, a code change, a passing test, a deployment and a verified production outcome. They are different milestones.
 - Do not fabricate memory, citations, benchmarks, model capabilities or autonomous background activity.`}
 ];
-const tokenise = value => String(value||"").toLowerCase().match(/[a-z0-9+#.-]{2,}/g)||[];
+const tokenise = value => (String(value||"").toLowerCase().match(/[a-z0-9+#.-]{2,}/g)||[]).map(word => word.length > 4 && word.endsWith("ies") ? word.slice(0,-3)+"y" : word.length > 4 && word.endsWith("s") ? word.slice(0,-1) : word);
 export function getKnowledgeCatalog(){return entries.map(({id,title,tags})=>({id,title,tags}));}
 export function retrieveKnowledge(query,{limit=4,maxChars=7800}={}) {
  const words=new Set(tokenise(query));
