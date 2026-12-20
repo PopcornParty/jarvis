@@ -45,7 +45,7 @@ export async function onRequestPost({request,env}) {
   }
   const useAgents=shouldOrchestrate(messages);
   if(useAgents){
-   const coordinated=await runMultiAgent(env,[{role:"system",content:system.join("\\n\\n")},...messages]);
+   const coordinated=await runMultiAgent(env,[{role:"system",content:system.join("\n\n")},...messages]);
    if(!coordinated.reply?.trim())return Response.json({error:"The Master AI returned no usable answer. Please try again."},{status:502,headers});
    return Response.json({reply:coordinated.reply,assistant:"JARVIS",version:"0.8.0",mode:coordinated.mode,plan:coordinated.plan||null,workers:coordinated.workers||[]},{status:200,headers});
   }
