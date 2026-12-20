@@ -6,32 +6,55 @@ function addMessage(role,text,label){const row=document.createElement("div"),ava
 function setBusy(v){$("#systemStatus").textContent=v?"PROCESSING":"STANDBY";$("#statusDot").classList.toggle("working",v);$("#coreMessage").textContent=v?"Processing request":"Intelligence system ready";form.querySelector(".send-button").disabled=v}
 function setCallState(state,detail){$("#voiceTitle").textContent=state;$("#voiceSubtitle").textContent=detail;$("#voiceVisual").classList.toggle("listening",state==="Listening…");$("#voiceVisual").classList.toggle("speaking",state==="JARVIS is speaking",);$("#voiceVisual").classList.toggle("thinking",state==="Thinking…")}
 function updateTranscript(who,text){const el=$("#voiceTranscript");if(el.textContent==="Your conversation transcript will appear here.")el.textContent="";const line=document.createElement("p");line.className="transcript-line";const b=document.createElement("b");b.textContent=who+": ";line.append(b,document.createTextNode(text));el.append(line);el.scrollTop=el.scrollHeight}
-let voiceGeneration=0,voiceSilenceTimer=null,voiceFinalText="",recognitionWanted=false;
-function chooseDeviceVoice(){
- const voices=window.speechSynthesis?.getVoices?.()||[];
- const british=voices.filter(v=>/^en-GB/i.test(v.lang));
- return british.find(v=>/natural|enhanced|premium|google|microsoft|serena|oliver|daniel|kate/i.test(v.name))||british[0]||voices.find(v=>/^en/i.test(v.lang))||null;
+let voiceGeneration=0,activeAudio=null,activeTtsController=null,voiceFinalText="",recognitionWanted=false;
+function splitSpeechText(text){
+ const clean=String(text).replace(/\s+/g," ").trim(),parts=[];
+ let rest=clean;
+ while(rest.length>460){
+  let cut=Math.max(rest.lastIndexOf(". ",460),rest.lastIndexOf("? ",460),rest.lastIndexOf("! ",460),rest.lastIndexOf(", ",460),rest.lastIndexOf(" ",460));
+  if(cut<180)cut=460;
+  parts.push(rest.slice(0,cut+1).trim());rest=rest.slice(cut+1).trim();
+ }
+ if(rest)parts.push(rest);
+ return parts;
 }
-function speak(text,{resumeListening=true}={}){
- if(!callActive||!window.speechSynthesis)return;
- const synth=window.speechSynthesis,id=++voiceGeneration;
- synth.cancel();assistantSpeaking=true;setCallState("JARVIS is speaking","You can speak to interrupt.");
- const clean=String(text).replace(/\s+/g," ").trim();
- const chunks=clean.match(/[^.!?]+[.!?]+|[^.!?]+$/g)||[clean];
- let index=0;
- const finish=()=>{if(id!==voiceGeneration)return;assistantSpeaking=false;if(callActive&&resumeListening){setCallState(micMuted?"Microphone muted":"Listening…",micMuted?"Unmute when you're ready to speak.":"I'm listening.");startRecognition()}};
- const next=()=>{
-  if(id!==voiceGeneration||!callActive)return;
-  if(index>=chunks.length){finish();return}
-  const part=chunks[index++].trim();if(!part){next();return}
-  const utterance=new SpeechSynthesisUtterance(part);utterance.lang="en-GB";utterance.rate=0.98;utterance.pitch=1;utterance.volume=1;
-  const voice=chooseDeviceVoice();if(voice)utterance.voice=voice;
-  utterance.onend=next;utterance.onerror=e=>{if(e.error!=="canceled"&&e.error!=="interrupted")next()};
-  synth.speak(utterance);
- };
- next();
+async function speak(text,{resumeListening=true}={}){
+ if(!callActive)return;
+ const id=++voiceGeneration;
+ activeTtsController?.abort();activeTtsController=new AbortController();
+ if(activeAudio){activeAudio.pause();activeAudio.src="";activeAudio=null}
+ assistantSpeaking=true;setCallState("JARVIS is speaking","You can speak to interrupt.");
+ const chunks=splitSpeechText(text);
+ try{
+  for(const chunk of chunks){
+   if(id!==voiceGeneration||!callActive)return;
+   const response=await fetch("/api/tts",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({text:chunk}),signal:activeTtsController.signal});
+   if(!response.ok)throw Error(response.status===429?"Free voice limit reached for now.": "Natural voice service is temporarily unavailable.");
+   const blob=await response.blob();
+   if(id!==voiceGeneration||!callActive)return;
+   const url=URL.createObjectURL(blob),audio=new Audio(url);activeAudio=audio;audio.preload="auto";
+   await new Promise((resolve,reject)=>{
+    audio.onended=resolve;audio.onerror=()=>reject(Error("The generated voice audio could not be played."));
+    audio.play().catch(reject);
+   });
+   URL.revokeObjectURL(url);if(activeAudio===audio)activeAudio=null;
+  }
+  if(id===voiceGeneration&&callActive){
+   assistantSpeaking=false;
+   if(resumeListening){setCallState(micMuted?"Microphone muted":"Listening…",micMuted?"Unmute when you're ready to speak.":"I'm listening.");startRecognition()}
+  }
+ }catch(error){
+  if(error.name==="AbortError"||id!==voiceGeneration)return;
+  assistantSpeaking=false;
+  if(callActive){setCallState("Voice unavailable",error.message||"Try again in a moment.");}
+ }
 }
-function stopVoiceOutput(){voiceGeneration++;if(window.speechSynthesis)window.speechSynthesis.cancel();assistantSpeaking=false;}
+function stopVoiceOutput(){
+ voiceGeneration++;
+ activeTtsController?.abort();activeTtsController=null;
+ if(activeAudio){activeAudio.pause();activeAudio.src="";activeAudio=null}
+ assistantSpeaking=false;
+}
 async function sendMessage(text,{fromCall=false}={}){
  const clean=text.trim();if(!clean)return;
  const correction=/\b(?:you )?(?:don'?t|do not) need to say that\b|\bstop narrating\b|\bskip the play[- ]by[- ]play\b/i.test(clean);
