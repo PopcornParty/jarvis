@@ -1,46 +1,37 @@
 # J.A.R.V.I.S.
 
-JARVIS is a personal intelligence system, not a rebranded model-provider chatbot. Its model is an interchangeable inference component; identity, operating rules, skill registry, orchestration, memory and execution tools belong to this project.
+JARVIS is a personal intelligence system. Its language model is an interchangeable inference component; identity, skills, memory, research and execution tools belong to this project.
 
-## Current release — 0.3.0
+## Stack
+- Cloudflare Pages + Pages Functions
+- Cloudflare Workers AI (AI binding), default model @cf/zai-org/glm-4.7-flash
+- Cloudflare D1 for account sessions and user-approved memory
+- GitHub OAuth for repository access
+- GitHub branches + draft pull requests for code changes
+- DuckDuckGo HTML search endpoint for public web results
+- GitHub Actions for syntax checks on pushes and pull requests
 
-- Responsive PC/iPhone interface
-- Cloudflare Pages hosting and Pages Functions
-- Cloudflare Workers AI inference
-- Versioned JARVIS identity and operating principles
-- Central skill registry that reports only implemented capabilities
-- Honest capability reporting in `/api/health`
-- GitHub Actions syntax checks
+## Cloudflare setup required
+The code deploys from main, but private features remain unavailable until these bindings and secrets are configured on the Pages project.
 
-## Architecture
+1. Create a D1 database named jarvis-db.
+2. In the D1 Console, run migrations/0001_initial.sql.
+3. In Pages > jarvis > Settings > Functions > D1 database bindings, add binding name DB and select jarvis-db. Apply it to Production (and Preview if wanted).
+4. Create a GitHub OAuth App. Set its Authorization callback URL to https://jarvis-2ct.pages.dev/api/auth/callback. Homepage URL: https://jarvis-2ct.pages.dev/.
+5. In Pages > Settings > Environment variables, add these as encrypted Production secrets: GITHUB_CLIENT_ID (OAuth App client ID), GITHUB_CLIENT_SECRET (OAuth App client secret), and JARVIS_SESSION_SECRET (a new random secret at least 32 characters long).
+6. Redeploy the Pages project after adding bindings and secrets.
 
-- **Identity and policy:** `functions/lib/identity.js`
-- **Skill registry:** `functions/lib/skills.js`
-- **Orchestration/API:** `functions/api/chat.js`
-- **Health and capability reporting:** `functions/api/health.js`
-- **Inference:** Cloudflare Workers AI binding named `AI`; default model `@cf/zai-org/glm-4.7-flash`
-- **Website:** Cloudflare Pages serving `public/`
-- **Source and checks:** GitHub
+GitHub OAuth requests repo and workflow scopes so JARVIS can inspect authorised repositories, create branches and pull requests, and allow pull-request Actions checks. The OAuth access token is stored server-side in D1; it is never placed in browser local storage. Disconnecting removes the server-side session.
 
-The underlying model is not JARVIS itself. It supplies language generation; this repository defines JARVIS's identity, operating principles and connected abilities. Changing the model later should not require rewriting the assistant system.
+## Features and safety
+- Chat and browser speech input/output.
+- Web research searches public DuckDuckGo results. Search results are leads; open and verify original sources. This is not a full browser or crawler.
+- Coding workspace lists authorised repositories, reads a file, and submits a complete replacement as a new branch and draft pull request. It does not execute arbitrary shell commands or merge automatically.
+- GitHub Actions checks run on pull requests according to the repository workflow.
+- Long-term memory is saved only when the user explicitly adds it. Memories are scoped to the connected GitHub login, injected into chat as context, and can be individually or collectively deleted.
+- Features requiring D1 or OAuth are reported unavailable until their bindings and secrets exist.
 
-## Deployment
+## Deploy
+Cloudflare Pages uses production branch main, framework preset None, no build command, and output directory public. The root functions directory provides Pages Functions. Keep credentials in Cloudflare secrets, never Git.
 
-Cloudflare Pages is connected to `PopcornParty/jarvis`, production branch `main`, framework preset `None`, empty build command, and output directory `public`. The root-level `functions/` directory supplies Pages Functions.
-
-Add a Workers AI binding named `AI` in the Pages project settings. Keep credentials in Cloudflare secrets/bindings, never in Git.
-
-## Capability status
-
-The skill registry is the source of truth. A capability must not be described as operational until its implementation and verification exist.
-
-- Conversation and task planning: available through the configured model.
-- Web research: planned; requires a reliable search/fetch implementation.
-- GitHub coding: planned; requires JARVIS-specific GitHub authorisation and a safe branch-based execution workflow.
-- Persistent memory: planned; requires authenticated, user-controlled storage.
-
-## Upgrade philosophy
-
-JARVIS is designed to grow through versioned modules, skills, tests and migrations. New skills should be independently testable, explicitly registered, and reported as available only after they work. Model-generated content is untrusted input; never execute generated shell commands in a request handler. Coding changes should use scoped GitHub permissions, branches, tests and explicit approval for destructive actions.
-
-Cloudflare and GitHub free tiers have quotas. This project does not promise unlimited inference or execution.
+Free tiers have quotas. This project does not promise unlimited inference, search or execution.
