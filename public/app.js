@@ -18,7 +18,6 @@ async function sendMessage(text,{fromCall=false}={}){
 form.addEventListener("submit",e=>{e.preventDefault();sendMessage(promptBox.value)});promptBox.addEventListener("keydown",e=>{if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();form.requestSubmit()}});promptBox.addEventListener("input",()=>{promptBox.style.height="auto";promptBox.style.height=Math.min(promptBox.scrollHeight,140)+"px"});
 $("#clearChat").addEventListener("click",()=>{history=[];if("speechSynthesis"in window)window.speechSynthesis.cancel();messages.replaceChildren();addMessage("assistant","Session cleared. Ready for your next instruction.","SYSTEM")});
 $("#settingsButton").addEventListener("click",()=>$("#settingsDialog").showModal());$("#githubConnectSettings").addEventListener("click",()=>{window.location.href="/api/auth/github"});$("#settingsClose").addEventListener("click",()=>$("#settingsDialog").close());
-$("#openRepo").addEventListener("click",()=>window.open("https://github.com/PopcornParty/jarvis","_blank","noopener,noreferrer"));
 document.querySelectorAll(".nav-item").forEach(b=>b.addEventListener("click",()=>{document.querySelectorAll(".nav-item").forEach(x=>x.classList.toggle("active",x===b));["assistant","research","memory"].forEach(v=>$("#"+v+"View").classList.toggle("hidden",b.dataset.view!==v));if(b.dataset.view==="memory")loadMemories()}));
 function stopRecognition(){if(recognition){const old=recognition;recognition=null;try{old.onend=null;old.stop()}catch{}}}
 function startRecognition(){
