@@ -55,6 +55,9 @@
     </div>
   </dialog>
   <dialog id="settingsDialog" class="settings-dialog"><form method="dialog"><div class="dialog-head"><div><span class="eyebrow">SYSTEM CONFIGURATION</span><h2>Settings</h2></div><button class="icon-button" id="settingsClose" aria-label="Close">×</button></div><p>Voice recognition and spoken replies use your browser and device voice. Microphone access may require permission. AI inference runs through Cloudflare.</p><div class="setting-row"><span>Backend health</span><b id="healthValue">CHECKING</b></div><div class="setting-row"><span>AI inference</span><b id="providerValue">NOT CONFIGURED</b></div><div class="setting-row"><span>Deployment</span><b>CLOUDFLARE PAGES</b></div><button class="action-button" id="githubConnectSettings" type="button">CONNECT GITHUB ACCOUNT</button><a class="settings-link" href="https://github.com/PopcornParty/jarvis" target="_blank" rel="noreferrer">OPEN GITHUB REPOSITORY ↗</a></form></dialog>
+  <section id="authGate" class="auth-gate" role="dialog" aria-modal="true" aria-labelledby="authGateTitle">
+    <div class="auth-gate-card"><div class="auth-gate-mark">J</div><span class="eyebrow">PRIVATE INSTANCE</span><h1 id="authGateTitle">J.A.R.V.I.S.</h1><p>This assistant is restricted to its owner. Sign in with the authorised <strong>PopcornParty</strong> GitHub account to access chats, memory and repository tools.</p><button id="authGateConnect" class="action-button" type="button">SIGN IN WITH GITHUB</button><small>Knowing this website address does not grant access.</small></div>
+  </section>
   <script src="/app.js" defer></script>
 </body>
 </html>
