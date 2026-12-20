@@ -5,7 +5,9 @@ import {allowedPath,parseChanges} from "./self-improve.js";
 test("self-improvement only accepts safe source files",()=>{
  assert.equal(allowedPath("public/app.js"),true);
  assert.equal(allowedPath("functions/lib/agents.js"),true);
- assert.equal(allowedPath("functions/api/chat.js"),true);
+ assert.equal(allowedPath("functions/api/chat.js"),false);
+ assert.equal(allowedPath("functions/lib/agents.js"),true);
+ assert.equal(allowedPath("functions/lib/identity.js"),false);
  assert.equal(allowedPath("functions/api/auth/callback.js"),false);
  assert.equal(allowedPath("functions/api/github/change.js"),false);
  assert.equal(allowedPath("functions/lib/security.js"),false);
