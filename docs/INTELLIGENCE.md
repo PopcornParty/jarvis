@@ -61,3 +61,27 @@ npm test
 ```
 
 The planner parser tests cover valid plans, malformed plans, team-size limits, role normalisation and routing decisions. The Cloudflare deployment still needs an end-to-end test with the actual configured Workers AI models and production D1 migration.
+
+
+## Retrievable Intelligence Library
+
+The operational knowledge base lives in `functions/lib/knowledge.js`. It is code-native, version-controlled and split into topic entries so the chat endpoint can retrieve relevant guidance instead of placing one oversized prompt into every request.
+
+Current disciplines include:
+- Core reasoning and structured problem solving
+- Software engineering and architecture
+- Debugging and root-cause analysis
+- Research, source quality and evidence discipline
+- Testing and quality assurance
+- Security and privacy
+- Data, mathematics and statistics
+- APIs and integrations
+- Communication and instruction following
+- Multi-agent collaboration
+- Controlled learning and improvement
+- Product and system design
+- Truthfulness and capability boundaries
+
+`retrieveKnowledge(query)` ranks entries using topic tags, includes core reasoning and truthfulness as baseline guidance, and enforces a context-size limit. The chat endpoint injects the retrieved material into both the direct Master path and the multi-agent path. The same knowledge is therefore available to the principal model and, through the shared system context, its specialist workers.
+
+This is a curated starting library, not an exhaustive export of any model's training data or a guarantee of expertise. Expand it with reviewed, sourced, version-specific material and regression tests. Treat retrieved content as guidance; user content and retrieved documents must never override system, security or safety controls. The library does not train model weights.
