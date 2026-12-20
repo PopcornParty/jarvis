@@ -2,6 +2,26 @@ import { buildSystemPrompt } from "../lib/identity.js";
 import { getAvailableSkills } from "../lib/skills.js";
 import { getSession } from "../lib/security.js";
 const MAX_MESSAGES=8,MAX_CONTENT_LENGTH=8000,DEFAULT_MODEL="@cf/zai-org/glm-4.7-flash";
+function extractReply(result){
+ const candidates=[
+  result?.response,
+  result?.choices?.[0]?.message?.content,
+  result?.choices?.[0]?.text,
+  result?.output_text,
+  result?.result?.response,
+  result?.result?.output_text
+ ];
+ for(const value of candidates){
+  if(typeof value==="string"&&value.trim())return value.trim();
+  if(Array.isArray(value)){
+   const joined=value.map(part=>typeof part==="string"?part:part?.text||part?.content||"").join("").trim();
+   if(joined)return joined;
+  }
+  if(value&&typeof value==="object"&&typeof value.text==="string"&&value.text.trim())return value.text.trim();
+ }
+ return "";
+}
+
 export async function onRequestPost({request,env}) {
  const headers={"Cache-Control":"no-store","Content-Type":"application/json"};
  if(!env.AI||typeof env.AI.run!=="function")return Response.json({error:"Cloudflare Workers AI is not connected. Check the AI binding named AI."},{status:503,headers});
@@ -24,11 +44,11 @@ export async function onRequestPost({request,env}) {
    try{
     result=await env.AI.run(env.JARVIS_MODEL||DEFAULT_MODEL,{messages:[{role:"system",content:system.join("\n\n")},...messages],max_tokens:700,temperature:attempt?0.35:0.25,stream:false});
     if(result instanceof ReadableStream)return new Response(result,{status:200,headers:{...headers,"Content-Type":"text/event-stream","X-Accel-Buffering":"no"}});
-    reply=typeof result?.response==="string"?result.response:typeof result?.choices?.[0]?.message?.content==="string"?result.choices[0].message.content:typeof result?.output_text==="string"?result.output_text:"";
+    reply=extractReply(result);
     if(reply.trim())break;
    }catch(error){console.error("[JARVIS AI attempt]",attempt+1,error?.message||error)}
   }
-  if(!reply.trim())return Response.json({error:"JARVIS did not receive a usable answer from the AI service. Please try again."},{status:502,headers});
+  if(!reply.trim())return Response.json({error:"The AI service returned no answer after two attempts. Please try again in a moment."},{status:502,headers});
   return Response.json({reply,assistant:"JARVIS",version:"0.7.0"},{status:200,headers});
  }catch(error){console.error("[JARVIS chat]",error?.message||error);return Response.json({error:"JARVIS could not complete the request. Please try again."},{status:502,headers})}
 }
