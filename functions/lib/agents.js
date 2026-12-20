@@ -42,7 +42,7 @@ export async function runMultiAgent(env,messages,lessons=[]){
  const learningContext=lessons.length?"\nAPPROVED OWNER LESSONS:\n"+lessons.map((x,i)=>(i+1)+". "+x).join("\n"):"";
  const planner=await ask(env,masterModel,[
   {role:"system",content:"You are the JARVIS Master AI planner. Decompose the user's request into up to five independent, non-overlapping specialist tasks that can safely run in parallel. Do not claim to use tools or edit repositories. Keep each task self-contained and concrete. Return ONLY valid JSON: {\"goal\":\"...\",\"tasks\":[{\"id\":\"...\",\"role\":\"...\",\"task\":\"...\"}]}. For simple work, create 2-3 tasks; for complex work, up to 5. Tasks should produce analysis or proposed artifacts, not claim execution."},
-  {role:"user",content:conversation.map(m=>m.role.toUpperCase()+": "+m.content).join("\n\n")}
+  {role:"user",content:conversation.map(m=>m.role.toUpperCase()+": "+m.content).join("\n\n")+learningContext}
  ],700);
  const plan=parsePlan(planner);
  if(!plan)return {reply:await ask(env,masterModel,[{role:"system",content:"You are JARVIS. Answer the user directly and concisely."},...conversation],900),mode:"standard"};
