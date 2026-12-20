@@ -9,7 +9,7 @@ export async function onRequestPost({request,env}) {
  let b;try{b=await request.json()}catch{return json({error:"Invalid JSON."},400)}
  const {repo,path,content,base,approved}=b||{};
  if(approved!==true)return json({error:"Explicit approval is required before writing files."},400);
- if(typeof repo!=="string"||!/^[A-Za-z0-9_.-]+\\/[A-Za-z0-9_.-]+$/.test(repo)||typeof path!=="string"||!path||path.length>500||path.startsWith("/")||path.split("/").includes("..")||typeof content!=="string"||content.length>500000)return json({error:"Invalid repository change payload."},400);
+ if(typeof repo!=="string"||!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(repo)||typeof path!=="string"||!path||path.length>500||path.startsWith("/")||path.split("/").includes("..")||typeof content!=="string"||content.length>500000)return json({error:"Invalid repository change payload."},400);
  try {
   const meta=await gh(s.access_token,`/repos/${repo}`);
   const branch=base||meta.default_branch;
