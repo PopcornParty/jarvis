@@ -6,7 +6,29 @@ function addMessage(role,text,label){const row=document.createElement("div"),ava
 function setBusy(v){$("#systemStatus").textContent=v?"PROCESSING":"STANDBY";$("#statusDot").classList.toggle("working",v);$("#coreMessage").textContent=v?"Processing request":"Intelligence system ready";form.querySelector(".send-button").disabled=v}
 function setCallState(state,detail){$("#voiceTitle").textContent=state;$("#voiceSubtitle").textContent=detail;$("#voiceVisual").classList.toggle("listening",state==="Listening…");$("#voiceVisual").classList.toggle("speaking",state==="JARVIS is speaking",);$("#voiceVisual").classList.toggle("thinking",state==="Thinking…")}
 function updateTranscript(who,text){const el=$("#voiceTranscript");if(el.textContent==="Your conversation transcript will appear here.")el.textContent="";const line=document.createElement("p");line.className="transcript-line";const b=document.createElement("b");b.textContent=who+": ";line.append(b,document.createTextNode(text));el.append(line);el.scrollTop=el.scrollHeight}
-function speak(text){if(!callActive||!("speechSynthesis"in window))return;const synth=window.speechSynthesis;synth.cancel();assistantSpeaking=true;setCallState("JARVIS is speaking","Audio response in progress.");const u=new SpeechSynthesisUtterance(String(text));u.lang="en-GB";u.rate=.98;u.pitch=1.04;u.volume=1;const voices=synth.getVoices();const preferred=["Samantha","Daniel","Kate","Serena","Moira"];const voice=voices.find(v=>preferred.some(n=>v.name.toLowerCase().includes(n.toLowerCase()))&&/^en/i.test(v.lang))||voices.find(v=>/^en-GB$/i.test(v.lang)&&!(/compact|enhanced/i.test(v.name)))||voices.find(v=>/^en/i.test(v.lang));if(voice)u.voice=voice;let finished=false;const finish=()=>{if(finished)return;finished=true;assistantSpeaking=false;if(callActive){setCallState(micMuted?"Microphone muted":"Listening…",micMuted?"Unmute when you want to speak.":"I'm listening for your next message.");startRecognition()}};u.onend=finish;u.onerror=finish;try{synth.resume();synth.speak(u);setTimeout(()=>{if(callActive&&assistantSpeaking&&synth.paused)synth.resume()},300)}catch{finish()}}
+let activeAudio=null,ttsController=null,activeAudioUrl=null;
+async function speak(text){
+ if(!callActive)return;
+ if(activeAudio){activeAudio.pause();activeAudio=null}
+ if(ttsController)ttsController.abort();
+ if(activeAudioUrl){URL.revokeObjectURL(activeAudioUrl);activeAudioUrl=null}
+ assistantSpeaking=true;setCallState("JARVIS is speaking","Generating natural voice audio.");
+ const finish=()=>{assistantSpeaking=false;if(activeAudioUrl){URL.revokeObjectURL(activeAudioUrl);activeAudioUrl=null}activeAudio=null;ttsController=null;if(callActive){setCallState(micMuted?"Microphone muted":"Listening…",micMuted?"Unmute when you want to speak.":"I'm listening for your next message.");startRecognition()}};
+ try{
+  ttsController=new AbortController();
+  const response=await fetch("/api/tts",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({text:String(text).slice(0,1800)}),signal:ttsController.signal});
+  if(!response.ok)throw Error("Natural voice service unavailable");
+  const blob=await response.blob();if(!callActive)return;
+  activeAudioUrl=URL.createObjectURL(blob);activeAudio=new Audio(activeAudioUrl);activeAudio.volume=1;
+  activeAudio.onended=finish;activeAudio.onerror=finish;
+  await activeAudio.play();
+ }catch(error){
+  if(error.name==="AbortError")return;
+  if(!callActive){finish();return}
+  const synth=window.speechSynthesis;
+  if(synth){const u=new SpeechSynthesisUtterance(String(text));u.lang="en-GB";u.rate=.96;u.pitch=1.02;u.volume=1;const voice=synth.getVoices().find(v=>/^en-GB$/i.test(v.lang));if(voice)u.voice=voice;u.onend=finish;u.onerror=finish;synth.cancel();synth.speak(u)}else finish();
+ }
+}
 async function sendMessage(text,{fromCall=false}={}){
  const clean=text.trim();if(!clean)return;
  const correction=/\b(?:you )?(?:don'?t|do not) need to say that\b|\bstop narrating\b|\bskip the play[- ]by[- ]play\b/i.test(clean);
@@ -39,11 +61,11 @@ function startRecognition(){
  rec.onend=()=>{if(recognition===rec)recognition=null;if(finalText.trim()&&callActive){const chunk=finalText.trim();finalText="";voiceQueue=voiceQueue.then(()=>callActive?sendMessage(chunk,{fromCall:true}):undefined).catch(()=>{})}if(callActive&&!micMuted){clearTimeout(restartTimer);restartTimer=setTimeout(startRecognition,250)}};
  try{rec.start()}catch{recognition=null}
 }
-function endCall(){callActive=false;stopRecognition();clearTimeout(restartTimer);clearTimeout(voiceSendTimer);voiceQueue=Promise.resolve();if("speechSynthesis"in window)window.speechSynthesis.cancel();assistantSpeaking=false;$("#voiceDialog").close();$("#voiceButton").classList.remove("active");$("#voiceButton").setAttribute("aria-pressed","false")}
+function endCall(){callActive=false;stopRecognition();clearTimeout(restartTimer);clearTimeout(voiceSendTimer);voiceQueue=Promise.resolve();if(ttsController)ttsController.abort();if(activeAudio){activeAudio.pause();activeAudio=null}if(activeAudioUrl){URL.revokeObjectURL(activeAudioUrl);activeAudioUrl=null}if("speechSynthesis"in window)window.speechSynthesis.cancel();assistantSpeaking=false;$("#voiceDialog").close();$("#voiceButton").classList.remove("active");$("#voiceButton").setAttribute("aria-pressed","false")}
 $("#voiceButton").addEventListener("click",()=>{const SR=window.SpeechRecognition||window.webkitSpeechRecognition;if("speechSynthesis"in window){const warm=new SpeechSynthesisUtterance("JARVIS voice channel connected.");warm.lang="en-GB";warm.volume=1;warm.rate=.95;window.speechSynthesis.cancel();window.speechSynthesis.speak(warm)}if(!SR){addMessage("assistant","Voice calling isn't supported in this browser. Try a browser with speech recognition, or use text chat.");return}callActive=true;micMuted=false;$("#voiceTranscript").replaceChildren();$("#voiceButton").classList.add("active");$("#voiceButton").setAttribute("aria-pressed","true");$("#voiceDialog").showModal();setCallState("Connecting…","Requesting microphone access.");startRecognition()});
 $("#voiceClose").addEventListener("click",endCall);$("#voiceHangup").addEventListener("click",endCall);
-$("#speakButton").addEventListener("click",()=>{voiceOutputEnabled=!voiceOutputEnabled;$("#speakButton").classList.toggle("active",voiceOutputEnabled);$("#speakButton").setAttribute("aria-pressed",String(voiceOutputEnabled));$("#speakButton .button-label").textContent=voiceOutputEnabled?"VOICE ON":"VOICE OFF";if(!voiceOutputEnabled&&"speechSynthesis"in window)window.speechSynthesis.cancel()});
-$("#stopSpeech").addEventListener("click",()=>{if("speechSynthesis"in window)window.speechSynthesis.cancel();assistantSpeaking=false;if(callActive)setCallState("Listening…","I'm listening.")});
+$("#speakButton").addEventListener("click",()=>{voiceOutputEnabled=!voiceOutputEnabled;$("#speakButton").classList.toggle("active",voiceOutputEnabled);$("#speakButton").setAttribute("aria-pressed",String(voiceOutputEnabled));$("#speakButton .button-label").textContent=voiceOutputEnabled?"VOICE ON":"VOICE OFF";if(!voiceOutputEnabled){if(ttsController)ttsController.abort();if(activeAudio)activeAudio.pause();if("speechSynthesis"in window)window.speechSynthesis.cancel()}});
+$("#stopSpeech").addEventListener("click",()=>{if(ttsController)ttsController.abort();if(activeAudio){activeAudio.pause();activeAudio=null}if(activeAudioUrl){URL.revokeObjectURL(activeAudioUrl);activeAudioUrl=null}if("speechSynthesis"in window)window.speechSynthesis.cancel();assistantSpeaking=false;if(callActive)setCallState("Listening…","I'm listening.")});
 $("#voiceMute").addEventListener("click",()=>{micMuted=!micMuted;$("#voiceMute").textContent=micMuted?"UNMUTE MIC":"MUTE MIC";if(micMuted){stopRecognition();setCallState("Microphone muted","Unmute when you're ready to speak.")}else startRecognition()});
 function showResult(el,text){el.replaceChildren();const p=document.createElement("p");p.className="tool-help";p.textContent=text;el.append(p)}
 async function api(url,options={}){const r=await fetch(url,{...options,headers:{"Content-Type":"application/json",...(options.headers||{})}});const d=await r.json().catch(()=>({}));if(!r.ok)throw Error(d.error||"Request failed");return d}
