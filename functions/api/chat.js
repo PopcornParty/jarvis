@@ -8,7 +8,7 @@ export async function onRequestPost({request,env}) {
  let body;try{body=await request.json()}catch{return Response.json({error:"Request body must be valid JSON."},{status:400,headers})}
  const input=body?.messages;
  const preferences=Array.isArray(body?.chatPreferences)?body.chatPreferences.filter(x=>typeof x==="string"&&x.length<=500).slice(0,10):[];
- if(!Array.isArray(input)||input.length===0||input.length>MAX_MESSAGES)return Response.json({error:"Provide between 1 and 20 messages."},{status:400,headers});
+ if(!Array.isArray(input)||input.length===0||input.length>MAX_MESSAGES)return Response.json({error:"Provide between 1 and 8 messages."},{status:400,headers});
  const messages=[];
  for(const item of input){if(!item||!["user","assistant"].includes(item.role)||typeof item.content!=="string"||item.content.length>MAX_CONTENT_LENGTH)return Response.json({error:"Invalid message format."},{status:400,headers});messages.push({role:item.role,content:item.content})}
  try {
