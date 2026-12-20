@@ -1,6 +1,7 @@
 import { buildSystemPrompt } from "../lib/identity.js";
 import { getAvailableSkills } from "../lib/skills.js";
 import { retrieveKnowledge } from "../lib/knowledge.js";
+import { PRINCIPAL_CONSTITUTION } from "../lib/principal.js";
 import { getSession } from "../lib/security.js";
 import { runMultiAgent, shouldOrchestrate } from "../lib/agents.js";
 const MAX_MESSAGES=8,MAX_CONTENT_LENGTH=8000,DEFAULT_MODEL="@cf/zai-org/glm-4.7-flash";
@@ -38,7 +39,7 @@ export async function onRequestPost({request,env}) {
  const messages=[];
  for(const item of input){if(!item||!["user","assistant"].includes(item.role)||typeof item.content!=="string"||item.content.length>MAX_CONTENT_LENGTH)return Response.json({error:"Invalid message format."},{status:400,headers});messages.push({role:item.role,content:item.content})}
  try {
-  const system=[buildSystemPrompt(getAvailableSkills(env))];
+  const system=[buildSystemPrompt(getAvailableSkills(env)),PRINCIPAL_CONSTITUTION];
   if(preferences.length)system.push("CHAT-LOCAL STYLE PREFERENCES (apply only in this conversation):\n"+preferences.map(x=>"- "+x).join("\n"));
   if(env.DB){
    const saved=await env.DB.prepare("SELECT content FROM memories WHERE github_login=? AND device_id=? ORDER BY created_at DESC LIMIT 30").bind(session.github_login,deviceId).all();
