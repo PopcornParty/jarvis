@@ -1,6 +1,8 @@
-import { json } from "../lib/security.js";
+import { getSession, json } from "../lib/security.js";
 function decode(s){return s.replace(/&amp;/g,"&").replace(/&quot;/g,'"').replace(/&#x27;|&#39;/g,"'").replace(/&lt;/g,"<").replace(/&gt;/g,">");}
-export async function onRequestGet({request}) {
+export async function onRequestGet({request,env}) {
+ const session=await getSession(request,env);
+ if(!session||String(session.github_login||"").toLowerCase()!=="popcornparty")return json({error:"Sign in with the authorised PopcornParty GitHub account."},401);
  const q=new URL(request.url).searchParams.get("q")?.trim();
  if(!q||q.length>180)return json({error:"Enter a research query (max 180 characters)."},400);
  try {
