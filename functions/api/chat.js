@@ -13,7 +13,7 @@ export async function onRequestPost({request,env}) {
  for(const item of input){if(!item||!["user","assistant"].includes(item.role)||typeof item.content!=="string"||item.content.length>MAX_CONTENT_LENGTH)return Response.json({error:"Invalid message format."},{status:400,headers});messages.push({role:item.role,content:item.content})}
  try {
   const system=[buildSystemPrompt(getAvailableSkills(env))];
-  if(preferences.length)system.push("CHAT-LOCAL STYLE PREFERENCES (apply only in this conversation):\\n"+preferences.map(x=>"- "+x).join("\\n"));
+  if(preferences.length)system.push("CHAT-LOCAL STYLE PREFERENCES (apply only in this conversation):\n"+preferences.map(x=>"- "+x).join("\n"));
   const session=await getSession(request,env);
   if(session&&env.DB){
    const saved=await env.DB.prepare("SELECT content FROM memories WHERE github_login=? ORDER BY created_at DESC LIMIT 30").bind(session.github_login).all();
