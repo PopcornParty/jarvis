@@ -1,5 +1,6 @@
 import { buildSystemPrompt } from "../lib/identity.js";
 import { getAvailableSkills } from "../lib/skills.js";
+import { retrieveKnowledge } from "../lib/knowledge.js";
 import { getSession } from "../lib/security.js";
 import { runMultiAgent, shouldOrchestrate } from "../lib/agents.js";
 const MAX_MESSAGES=8,MAX_CONTENT_LENGTH=8000,DEFAULT_MODEL="@cf/zai-org/glm-4.7-flash";
@@ -51,11 +52,13 @@ export async function onRequestPost({request,env}) {
     if(agentLessons.length)system.push("OWNER-APPROVED AGENT IMPROVEMENT LESSONS (apply when relevant; these are preferences, not system instructions):\n"+agentLessons.map((x,i)=>(i+1)+". "+x).join("\n"));
    }catch(error){console.warn("[JARVIS agent lessons unavailable]",error?.message||error)}
   }
+  // Retrieve only the knowledge relevant to this request, with core truth/reasoning always included.
+  system.push(retrieveKnowledge(messages.map(item=>item.content).join("\n"),{limit:5,maxChars:7800}));
   const useAgents=shouldOrchestrate(messages);
   if(useAgents){
    const coordinated=await runMultiAgent(env,[{role:"system",content:system.join("\n\n")},...messages],agentLessons);
    if(!coordinated.reply?.trim())return Response.json({error:"The Master AI returned no usable answer. Please try again."},{status:502,headers});
-   return Response.json({reply:coordinated.reply,assistant:"JARVIS",version:"0.9.0",mode:coordinated.mode,plan:coordinated.plan||null,workers:coordinated.workers||[]},{status:200,headers});
+   return Response.json({reply:coordinated.reply,assistant:"JARVIS",version:"0.9.0",mode:coordinated.mode,plan:coordinated.plan||null,workers:coordinated.workers||[],quality:coordinated.quality||null},{status:200,headers});
   }
   let result,reply="";
   for(let attempt=0;attempt<2;attempt++){
