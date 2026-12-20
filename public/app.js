@@ -6,7 +6,7 @@ function addMessage(role,text,label){const row=document.createElement("div"),ava
 function setBusy(v){$("#systemStatus").textContent=v?"PROCESSING":"STANDBY";$("#statusDot").classList.toggle("working",v);$("#coreMessage").textContent=v?"Processing request":"Intelligence system ready";form.querySelector(".send-button").disabled=v}
 function setCallState(state,detail){$("#voiceTitle").textContent=state;$("#voiceSubtitle").textContent=detail;$("#voiceVisual").classList.toggle("listening",state==="Listening…");$("#voiceVisual").classList.toggle("speaking",state==="JARVIS is speaking",);$("#voiceVisual").classList.toggle("thinking",state==="Thinking…")}
 function updateTranscript(who,text){const el=$("#voiceTranscript");if(el.textContent==="Your conversation transcript will appear here.")el.textContent="";const line=document.createElement("p");line.className="transcript-line";const b=document.createElement("b");b.textContent=who+": ";line.append(b,document.createTextNode(text));el.append(line);el.scrollTop=el.scrollHeight}
-let voiceGeneration=0,activeAudio=null,activeAudioSource=null,voiceAudioContext=null,activeTtsController=null,voiceFinalText="",recognitionWanted=false;
+let voiceGeneration=0,activeAudio=null,activeAudioSource=null,voiceAudioContext=null,activeTtsController=null,voiceFinalText="",voiceInterimText="",voiceSilenceTimer=null,recognitionWanted=false;
 function splitSpeechText(text){
  const clean=String(text).replace(/\s+/g," ").trim(),parts=[];
  let rest=clean;
@@ -96,20 +96,20 @@ function startRecognition(){
   let interim="";
   for(let i=e.resultIndex;i<e.results.length;i++){
    const result=e.results[i],transcript=result[0]?.transcript||"";
-   if(result.isFinal)voiceFinalText+=(voiceFinalText?" ":"")+transcript.trim();
+   if(result.isFinal){voiceFinalText+=(voiceFinalText?" ":"")+transcript.trim();voiceInterimText=""}
    else interim+=" "+transcript;
   }
-  const visible=(voiceFinalText+" "+interim).trim();
+  if(interim.trim())voiceInterimText=interim.trim();
+  const visible=(voiceFinalText+" "+voiceInterimText).trim();
   if(visible){
    $("#voiceSubtitle").textContent=visible;
    if(assistantSpeaking&&interim.trim()){stopVoiceOutput();setCallState("Listening…","Go ahead — I'm listening.")}
-  }
-  if(voiceFinalText.trim()){
    clearTimeout(voiceSilenceTimer);
    voiceSilenceTimer=setTimeout(()=>{
-    const chunk=voiceFinalText.trim();voiceFinalText="";
+    const chunk=(voiceFinalText||voiceInterimText).trim();
+    voiceFinalText="";voiceInterimText="";
     if(chunk&&callActive&&!activeRequest)voiceQueue=voiceQueue.then(()=>callActive&&!activeRequest?sendMessage(chunk,{fromCall:true}):undefined).catch(()=>{});
-   },1100);
+   },1400);
   }
  };
  rec.onerror=e=>{
@@ -119,16 +119,16 @@ function startRecognition(){
  };
  rec.onend=()=>{
   if(recognition===rec)recognition=null;
-  if(voiceFinalText.trim()&&callActive&&!activeRequest){
-   clearTimeout(voiceSilenceTimer);const chunk=voiceFinalText.trim();voiceFinalText="";
+  if((voiceFinalText||voiceInterimText).trim()&&callActive&&!activeRequest){
+   clearTimeout(voiceSilenceTimer);const chunk=(voiceFinalText||voiceInterimText).trim();voiceFinalText="";voiceInterimText="";
    voiceQueue=voiceQueue.then(()=>callActive&&!activeRequest?sendMessage(chunk,{fromCall:true}):undefined).catch(()=>{});
   }
   if(callActive&&!micMuted&&recognitionWanted){clearTimeout(restartTimer);restartTimer=setTimeout(()=>{if(callActive&&!micMuted&&!recognition)startRecognition()},300)}
  };
  try{rec.start()}catch{if(recognition===rec)recognition=null;clearTimeout(restartTimer);restartTimer=setTimeout(startRecognition,500)}
 }
-function endCall(){callActive=false;stopRecognition();clearTimeout(restartTimer);clearTimeout(voiceSilenceTimer);voiceFinalText="";voiceQueue=Promise.resolve();stopVoiceOutput();$("#voiceDialog").close();$("#voiceButton").classList.remove("active");$("#voiceButton").setAttribute("aria-pressed","false")}
-$("#voiceButton").addEventListener("click",()=>{const SR=window.SpeechRecognition||window.webkitSpeechRecognition;if(!SR){addMessage("assistant","Voice calling isn't supported in this browser. Try a browser with speech recognition, or use text chat.");return}callActive=true;micMuted=false;voiceFinalText="";const AC=window.AudioContext||window.webkitAudioContext;if(AC){try{voiceAudioContext=voiceAudioContext||new AC();voiceAudioContext.resume().catch(()=>{})}catch{}}$("#voiceTranscript").replaceChildren();$("#voiceButton").classList.add("active");$("#voiceButton").setAttribute("aria-pressed","true");$("#voiceDialog").showModal();setCallState("Connecting…","Starting the microphone. Wait for Listening… before speaking.");startRecognition()});
+function endCall(){callActive=false;stopRecognition();clearTimeout(restartTimer);clearTimeout(voiceSilenceTimer);voiceFinalText="";voiceInterimText="";voiceQueue=Promise.resolve();stopVoiceOutput();$("#voiceDialog").close();$("#voiceButton").classList.remove("active");$("#voiceButton").setAttribute("aria-pressed","false")}
+$("#voiceButton").addEventListener("click",()=>{const SR=window.SpeechRecognition||window.webkitSpeechRecognition;if(!SR){addMessage("assistant","Voice calling isn't supported in this browser. Try a browser with speech recognition, or use text chat.");return}callActive=true;micMuted=false;voiceFinalText="";voiceInterimText="";const AC=window.AudioContext||window.webkitAudioContext;if(AC){try{voiceAudioContext=voiceAudioContext||new AC();voiceAudioContext.resume().catch(()=>{})}catch{}}$("#voiceTranscript").replaceChildren();$("#voiceButton").classList.add("active");$("#voiceButton").setAttribute("aria-pressed","true");$("#voiceDialog").showModal();setCallState("Connecting…","Starting the microphone. Wait for Listening… before speaking.");startRecognition()});
 $("#voiceClose").addEventListener("click",endCall);$("#voiceHangup").addEventListener("click",endCall);
 $("#speakButton").addEventListener("click",()=>{voiceOutputEnabled=!voiceOutputEnabled;$("#speakButton").classList.toggle("active",voiceOutputEnabled);$("#speakButton").setAttribute("aria-pressed",String(voiceOutputEnabled));$("#speakButton .button-label").textContent=voiceOutputEnabled?"VOICE ON":"VOICE OFF";if(!voiceOutputEnabled){stopVoiceOutput()}});
 $("#stopSpeech").addEventListener("click",()=>{stopVoiceOutput();if(callActive)setCallState("Listening…","I'm listening.")});
