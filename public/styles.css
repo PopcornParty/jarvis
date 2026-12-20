@@ -59,3 +59,10 @@ body::before{content:"";position:fixed;inset:0;pointer-events:none;z-index:0;opa
 .auth-gate-card p strong{color:#e8f7ff}
 .auth-gate-card .action-button{width:100%;min-height:48px}
 .auth-gate-card small{display:block;margin-top:18px;color:#7890a8;font-size:11px}
+
+.code-field{flex:1;min-width:180px}
+.code-editor{width:100%;min-height:360px;resize:vertical;padding:16px;border:1px solid var(--line);border-radius:10px;background:#030a12;color:#d8f0ff;font:12px/1.65 ui-monospace,SFMono-Regular,Consolas,monospace;tab-size:2;outline:none}
+.code-editor:focus{border-color:#57b8ff88;box-shadow:0 0 0 3px #57b8ff12}
+#repoSelect{width:100%;min-height:42px;padding:10px;border:1px solid var(--line);border-radius:8px;background:#071321;color:var(--text)}
+#codeResult a{color:var(--cyan);text-decoration:underline}
+@media(max-width:700px){.code-field{min-width:100%}.code-editor{min-height:260px}}
