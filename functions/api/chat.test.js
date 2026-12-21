@@ -38,3 +38,15 @@ test("persistent skill lesson is bounded and framed as low-priority guidance",()
  assert.match(context,/Add regression tests/);
  assert.equal(buildSkillLessonContext(null),"");
 });
+
+test("quota fallback names the independently configured provider accurately",()=>{
+ const reply=coreFallback(unsupported,{providerAttempted:true,provider:"openai-compatible",error:new Error("429 rate limit")});
+ assert.match(reply,/separately configured language-model provider/);
+ assert.match(reply,/rate-limited or out of quota/);
+ assert.doesNotMatch(reply,/Cloudflare Workers AI/);
+});
+
+test("ordinary failure fallback names the configured external provider accurately",()=>{
+ const reply=coreFallback(unsupported,{providerAttempted:true,provider:"openai-compatible",error:new Error("network failure")});
+ assert.match(reply,/separately configured language-model provider did not return a usable answer/);
+});
