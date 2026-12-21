@@ -12,6 +12,7 @@ on:
       - "functions/lib/core-engine.js"
       - "functions/lib/core-engine.test.js"
       - "functions/api/chat.js"
+      - "functions/api/improvement-cycle.js"
       - "functions/api/health.js"
       - "public/app.js"
       - "public/index.html"
@@ -39,6 +40,6 @@ jobs:
         with:
           node-version: 20
       - name: Validate core syntax
-        run: node --check functions/lib/improvement-cycle.js && node --check functions/lib/improvement-cycle.test.js && node --check functions/lib/core-engine.js && node --check functions/lib/core-engine.test.js && node --check functions/api/chat.js
+        run: node --check functions/lib/improvement-cycle.js && node --check functions/lib/improvement-cycle.test.js && node --check functions/lib/core-engine.js && node --check functions/lib/core-engine.test.js && node --check functions/api/chat.js && node --check functions/api/improvement-cycle.js
       - name: Run independent core tests
         run: node --test functions/lib/core-engine.test.js functions/lib/improvement-cycle.test.js
