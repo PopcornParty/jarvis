@@ -4,8 +4,8 @@ import {evaluateExpression,runCoreEngine} from "./core-engine.js";
 test("independent core evaluates arithmetic with precedence and brackets",()=>{
  assert.equal(evaluateExpression("2 + 3 * 4"),14);
  assert.equal(evaluateExpression("(2 + 3) * 4"),20);
- assert.equal(evaluateExpression("-2^2"),4);
- assert.equal(evaluateExpression("2^3^2"),64);
+ assert.equal(evaluateExpression("-2^2"),-4);
+ assert.equal(evaluateExpression("2^3^2"),512);
 });
 test("independent core rejects invalid expressions",()=>{
  assert.throws(()=>evaluateExpression("1/0"),/zero/);
