@@ -360,7 +360,8 @@ if(evidenceCycleButton){
    const result=await api("/api/improvement-cycle",{method:"POST",body:JSON.stringify({})});
    const m=result.metrics||{},d=result.decision||{};
    const learned=(result.skillLearning||[]).map(x=>x.skill+": "+x.helpful_count+" helpful / "+x.needs_work_count+" needs work").join("; ");const skillScores=(m.skillBenchmarks||[]).map(x=>x.skill+" "+(x.passRate===null?"—":Math.round(x.passRate*100)+"%")+(x.trend!=="unknown"?" ("+x.trend+")":"")).join(", ");const summary="Benchmark "+m.benchmarkPassed+"/"+m.benchmarkCases+" passed · feedback "+m.helpfulCount+" helpful / "+m.needsWorkCount+" needs work · "+(d.promotion||"blocked")+(skillScores?" · skill tests: "+skillScores:"")+(learned?" · feedback: "+learned:"");
-   const runtime=result.runtimeEvidence||{};const runtimeSummary=" · D1 runtime: "+(runtime.ready?"all required tables/schema present":"missing "+(runtime.missingTables||[]).join(", ")+(runtime.feedbackSkillColumn?"":"; feedback skill column"));\n   logAuto("EVIDENCE CYCLE COMPLETE",summary+runtimeSummary+" · specialist checks: "+(result.specialistChecks||[]).filter(x=>x.status==="passed").length+" passed / "+(result.specialistChecks||[]).filter(x=>x.status==="blocked").length+" blocked. No code was generated.");
+   const runtime=result.runtimeEvidence||{};const runtimeSummary=" · D1 runtime: "+(runtime.ready?"all required tables/schema present":"missing "+(runtime.missingTables||[]).join(", ")+(runtime.feedbackSkillColumn?"":"; feedback skill column"));
+   logAuto("EVIDENCE CYCLE COMPLETE",summary+runtimeSummary+" · specialist checks: "+(result.specialistChecks||[]).filter(x=>x.status==="passed").length+" passed / "+(result.specialistChecks||[]).filter(x=>x.status==="blocked").length+" blocked. No code was generated.");
    if(status)status.textContent=summary+". "+(result.message||"Evidence recorded in D1.");
    const log=$("#autoLog");if(log)renderAuto();
   }catch(error){
