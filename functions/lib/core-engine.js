@@ -1,0 +1,60 @@
+// JARVIS Independent Core Engine.
+// Deterministic capabilities that run without a hosted AI model or API key.
+// This bounded reasoning layer is not a replacement for a trained language model.
+const numberPattern=/^(?:\d+(?:\.\d*)?|\.\d+)$/;
+function tokenizeExpression(source){
+ const tokens=String(source||"").replace(/,/g,"").match(/\d+(?:\.\d*)?|\.\d+|[()+*/%^-]/g)||[];
+ const compact=String(source||"").replace(/\s+/g,"");
+ if(!compact||tokens.join("")!==compact)throw new Error("Only numbers, parentheses and + - * / % ^ operators are supported.");
+ return tokens;
+}
+export function evaluateExpression(source){
+ const tokens=tokenizeExpression(source);let index=0;
+ const peek=()=>tokens[index],take=()=>tokens[index++];
+ function primary(){
+  if(peek()==="+"){take();return primary();}
+  if(peek()==="-"){take();return -primary();}
+  if(peek()==="("){take();const value=additive();if(take()!==")")throw new Error("Missing closing parenthesis.");return value;}
+  const token=take();if(!numberPattern.test(token||""))throw new Error("Expected a number.");
+  const value=Number(token);if(!Number.isFinite(value))throw new Error("Number is outside the supported range.");return value;
+ }
+ function power(){let left=primary();if(peek()==="^"){take();left=Math.pow(left,unary());}return left;}
+ function unary(){return power();}
+ function multiplicative(){let left=unary();while(["*","/","%"].includes(peek())){const op=take(),right=unary();if((op==="/"||op==="%")&&right===0)throw new Error("Division by zero is undefined.");left=op==="*"?left*right:op==="/"?left/right:left%right;}return left;}
+ function additive(){let left=multiplicative();while(peek()==="+"||peek()==="-"){const op=take(),right=multiplicative();left=op==="+"?left+right:left-right;}return left;}
+ const result=additive();if(index!==tokens.length)throw new Error("The expression contains an unexpected value.");
+ if(!Number.isFinite(result))throw new Error("The result is outside the supported range.");
+ return Number(result.toPrecision(12));
+}
+function extractExpression(message){
+ const text=String(message||"").trim();
+ const explicit=text.match(/(?:what is|calculate|work out|solve|evaluate)\s+(.+?)\??$/i);
+ const candidate=(explicit?.[1]||text).replace(/[?=]$/,"").trim();
+ if(!/[+*/%^]/.test(candidate)&&!/^\s*\d+(?:\.\d+)?\s*[-+]\s*\d/.test(candidate))return null;
+ return candidate;
+}
+function makePlan(goal){
+ const subject=String(goal||"the task").replace(/^(?:please\s+)?(?:make|create|give me|build)\s+(?:a\s+)?(?:plan|steps?)\s*(?:for|to)?\s*/i,"").trim()||"the task";
+ return [
+  "Define the finished result and constraints for "+subject+".",
+  "Break the work into small steps and identify dependencies.",
+  "Complete the highest-priority step and check its result.",
+  "Test the complete result against the original requirements.",
+  "Fix anything that fails, then record what worked and what should improve."
+ ];
+}
+export function runCoreEngine(message){
+ const text=String(message||"").trim();
+ if(!text)return {reply:"Send me a message and I'll help with the capabilities available in my independent core.",intent:"empty",confidence:1};
+ if(/^(hi|hello|hey|hiya|good morning|good afternoon|good evening)[!. ]*$/i.test(text))
+  return {reply:"Hello! I'm JARVIS. My independent core is online. I can handle basic calculations, structured task planning and core system checks without an external AI model.",intent:"greeting",confidence:1};
+ if(/\b(what can you do|your capabilities|help me|help menu)\b/i.test(text))
+  return {reply:"My independent core currently supports:\n• Arithmetic with brackets and standard operators.\n• Structured five-step task plans.\n• Basic intent detection and input validation.\n• Persistent knowledge and saved lessons through JARVIS's existing database.\n\nOpen-ended conversation, live research and advanced code generation still require a language model. I won't pretend otherwise.",intent:"capabilities",confidence:1};
+ const expression=extractExpression(text);
+ if(expression){try{return {reply:expression+" = "+evaluateExpression(expression),intent:"calculation",confidence:0.99};}catch(error){return {reply:"I recognised a calculation, but couldn't safely evaluate it: "+error.message,intent:"calculation",confidence:0.9};}}
+ if(/\b(plan|break down|steps to|how do i|how can i)\b/i.test(text)){
+  const steps=makePlan(text);
+  return {reply:"Here's a practical starting plan:\n"+steps.map((step,index)=>(index+1)+". "+step).join("\n")+"\n\nThis is a structured plan, not a model-generated analysis of your specific situation.",intent:"planning",confidence:0.72};
+ }
+ return {reply:"My independent core is running, but this request needs language-model reasoning that isn't built into the deterministic engine yet. I haven't sent it to Cloudflare or used an AI API. I can currently calculate expressions and create basic task plans; broader reasoning, research and code generation are still being developed.",intent:"unsupported",confidence:0.35};
+}
