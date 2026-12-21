@@ -9,6 +9,11 @@ const BENCHMARK=[
  {id:"addition",input:"What is 17 + 25?",intent:"calculation",contains:"42"},
  {id:"precedence",input:"Calculate 2 + 3 * 4",intent:"calculation",contains:"14"},
  {id:"brackets",input:"(8 + 2) * 3",intent:"calculation",contains:"30"},
+ {id:"division",input:"What is 144 / 12?",intent:"calculation",contains:"12"},
+ {id:"negative",input:"What is -7 + 2?",intent:"calculation",contains:"-5"},
+ {id:"natural-percent",input:"Calculate 12.5% of 200",intent:"percentage",contains:"25"},
+ {id:"natural-square-root",input:"sqrt 144",intent:"square-root",contains:"12"},
+ {id:"division-zero",input:"What is 10 / 0?",intent:"calculation",contains:"Division by zero"},
  {id:"percentage",input:"What is 25% of 80?",intent:"percentage",contains:"20"},
  {id:"square-root",input:"square root of 81",intent:"square-root",contains:"9"},
  {id:"planning",input:"Make a plan to organise a project",intent:"planning"},
@@ -49,7 +54,7 @@ async function updateSkillLearning(db,login,deviceId,since,now){
 function runBenchmarks(){
  return BENCHMARK.map(test=>{
   const result=runCoreEngine(test.input);
-  const passed=result.intent===test.intent&&(!test.contains||result.reply.includes(test.contains));
+  const passed=result.intent===test.intent&&(!test.contains||result.reply.toLowerCase().includes(test.contains.toLowerCase()));
   return {id:test.id,passed,expectedIntent:test.intent,actualIntent:result.intent};
  });
 }
