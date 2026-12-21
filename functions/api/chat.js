@@ -33,6 +33,7 @@ export async function onRequestPost({request,env}) {
  if(!/^[a-f0-9-]{16,64}$/i.test(deviceId))return Response.json({error:"This device has not been registered. Refresh the page and try again."},{status:400,headers});
  if(!env.AI||typeof env.AI.run!=="function")return Response.json({error:"Cloudflare Workers AI is not connected. Check the AI binding named AI."},{status:503,headers});
  let body;try{body=await request.json()}catch{return Response.json({error:"Request body must be valid JSON."},{status:400,headers})}
+ const voiceMode=body?.voiceMode===true;
  const input=body?.messages;
  const progressId=typeof body?.progressId==="string"?body.progressId:"";
  if(progressId&&!/^[a-f0-9-]{16,64}$/i.test(progressId))return Response.json({error:"Invalid progress identifier."},{status:400,headers});
@@ -41,7 +42,8 @@ export async function onRequestPost({request,env}) {
  const messages=[];
  for(const item of input){if(!item||!["user","assistant"].includes(item.role)||typeof item.content!=="string"||item.content.length>MAX_CONTENT_LENGTH)return Response.json({error:"Invalid message format."},{status:400,headers});messages.push({role:item.role,content:item.content})}
  try {
-  const system=[buildSystemPrompt(getAvailableSkills(env)),PRINCIPAL_CONSTITUTION,"PROACTIVE SELF-AUDIT: For every substantive request, check your proposed answer or work for bugs, missing requirements, contradictions, unsupported claims and simpler reliable approaches. For code, actively seek defects and regression risks, and verify important assumptions with available tools and tests. Delegate distinct useful subproblems to real specialist model calls; a specialist may request a further task-specific child agent when it identifies independent work. Never create agents just to inflate counts. Track parent-child lineage and report only real completed calls. Apply verified lessons to future instructions and retrieved knowledge through reviewed changes. Do not claim permanent agent creation, model-weight training or learning unless the relevant persistence operation is confirmed."];
+  const system=[buildSystemPrompt(getAvailableSkills(env)),PRINCIPAL_CONSTITUTION];
+  if(!voiceMode)system.push("PROACTIVE SELF-AUDIT: For every substantive request, check your proposed answer or work for bugs, missing requirements, contradictions, unsupported claims and simpler reliable approaches. For code, actively seek defects and regression risks, and verify important assumptions with available tools and tests. Delegate distinct useful subproblems to real specialist model calls; a specialist may request a further task-specific child agent when it identifies independent work. Never create agents just to inflate counts. Track parent-child lineage and report only real completed calls. Apply verified lessons to future instructions and retrieved knowledge through reviewed changes. Do not claim permanent agent creation, model-weight training or learning unless the relevant persistence operation is confirmed.");
   if(preferences.length)system.push("CHAT-LOCAL STYLE PREFERENCES (apply only in this conversation):\n"+preferences.map(x=>"- "+x).join("\n"));
   if(env.DB){
    const saved=await env.DB.prepare("SELECT content FROM memories WHERE github_login=? AND device_id=? ORDER BY created_at DESC LIMIT 30").bind(session.github_login,deviceId).all();
@@ -63,7 +65,7 @@ export async function onRequestPost({request,env}) {
   if(useAgents){
    let progressCleanupDone=false;
    const onProgress=progressId&&env.DB?async progress=>{try{const now=Date.now();if(!progressCleanupDone){progressCleanupDone=true;try{await env.DB.prepare("DELETE FROM agent_progress WHERE expires_at<?").bind(now).run();}catch{}}await env.DB.prepare("INSERT INTO agent_progress (request_id,github_login,device_id,payload,updated_at,expires_at) VALUES (?,?,?,?,?,?) ON CONFLICT(request_id) DO UPDATE SET payload=excluded.payload,updated_at=excluded.updated_at,expires_at=excluded.expires_at WHERE json_extract(excluded.payload,'$.sequence') >= json_extract(agent_progress.payload,'$.sequence')").bind(progressId,session.github_login,deviceId,JSON.stringify(progress),now,now+15*60*1000).run();}catch(error){console.warn("[JARVIS progress write unavailable]",error?.message||error)}}:undefined;
-   const coordinated=await runMultiAgent(env,[{role:"system",content:system.join("\n\n")},...messages],agentLessons,{enabledRoles,onProgress});
+   const coordinated=await runMultiAgent(env,[{role:"system",content:system.join("\n\n")},...messages],agentLessons,{enabledRoles,onProgress,allowRecursive:!voiceMode});
    if(!coordinated.reply?.trim())return Response.json({error:"The Master AI returned no usable answer. Please try again."},{status:502,headers});
    return Response.json({reply:coordinated.reply,assistant:"JARVIS",version:"0.9.0",mode:coordinated.mode,plan:coordinated.plan||null,workers:coordinated.workers||[],stats:coordinated.stats||null,quality:coordinated.quality||null},{status:200,headers});
   }
