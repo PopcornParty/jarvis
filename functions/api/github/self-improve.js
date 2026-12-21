@@ -102,7 +102,7 @@ export async function runRecursiveAgents({parents,modelCall,repoMap="",codeConte
    try{
     const report=await modelCall([
      {role:"system",content:"You are a newly spawned, task-specific JARVIS child agent delegated by "+child.parent+".\n"+child.guidance+"\nUse only the supplied evidence. Never claim tests, browsing or file edits you did not perform. Give actionable findings and measurable checks."},
-     {role:"user",content:"Overall objective: improve JARVIS safely.\nTask: "+child.task+"\nSuccess criteria: "+child.success+"\nRepository map:\n"+repoMap+"\nRelevant source excerpts:\n"+codeContext}
+     {role:"user",content:"Overall objective: improve JARVIS safely.\nTask: "+child.task+"\nSuccess criteria: "+child.success+"\nParent agent findings:\n"+(child.parent_report||"No parent findings supplied.")+"\nRepository map:\n"+repoMap+"\nRelevant source excerpts:\n"+codeContext}
     ],700);
     row.status="completed";await onProgress("agent-complete","Child agent "+child.role+" completed.",{agent_id:child.id,parent_id:child.parent,depth:child.depth});
     return {...child,report,status:"completed"};
