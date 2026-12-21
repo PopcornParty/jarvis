@@ -76,7 +76,11 @@ export async function onRequestPost({request,env}) {
     const core=runCoreEngine(messages.filter(item=>item.role==="user").at(-1)?.content||"");
     return Response.json({reply:core.reply,assistant:"JARVIS",version:"1.0.0",mode:"independent-core-fallback",core:{intent:core.intent,confidence:core.confidence},provider:"none"},{status:200,headers});
    }
-   if(!coordinated.reply?.trim())return Response.json({error:"The Master AI returned no usable answer. Please try again."},{status:502,headers});
+   if(typeof coordinated?.reply!=="string"||!coordinated.reply.trim()){
+    console.warn("[JARVIS multi-agent returned no usable reply; using independent core fallback]");
+    const core=runCoreEngine(messages.filter(item=>item.role==="user").at(-1)?.content||"");
+    return Response.json({reply:core.reply,assistant:"JARVIS",version:"1.0.0",mode:"independent-core-fallback",core:{intent:core.intent,confidence:core.confidence},provider:"none"},{status:200,headers});
+   }
    return Response.json({reply:coordinated.reply,assistant:"JARVIS",version:"0.9.0",mode:coordinated.mode,plan:coordinated.plan||null,workers:coordinated.workers||[],stats:coordinated.stats||null,quality:coordinated.quality||null},{status:200,headers});
   }
   let result,reply="";
