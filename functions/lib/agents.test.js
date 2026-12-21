@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {parsePlan,shouldOrchestrate,runMultiAgent,normaliseEnabledRoles} from "./agents.js";
+import {parsePlan,shouldOrchestrate,runMultiAgent,normaliseEnabledRoles,modelFor} from "./agents.js";
 
 test("parsePlan accepts valid specialist assignments",()=>{
  const plan=parsePlan(JSON.stringify({goal:"Build a useful tool",strategy:"Inspect then implement",tasks:[{id:"a",role:"architect",task:"Design the system",success:"Clear design"},{id:"b",role:"test-engineer",task:"Define tests"}]}));
@@ -105,4 +105,13 @@ test("voice-mode orchestration keeps the original fixed team without recursive s
  assert.equal(result.stats.planned,1);
  assert.equal(result.stats.children,0);
  assert.equal(delegationCalls,0);
+});
+
+test("specialist roles route to distinct model families and honour explicit overrides",()=>{
+ const defaults={};
+ assert.equal(modelFor(defaults,"architect"),"@cf/qwen/qwen3.8-27b");
+ assert.equal(modelFor(defaults,"implementation-specialist"),"@cf/qwen/qwen2.5-coder-32b-instruct");
+ assert.equal(modelFor(defaults,"research-analyst"),"@cf/meta/llama-3.3-70b-instruct-fp8-fast");
+ assert.equal(modelFor(defaults,"critic"),"@cf/mistralai/mistral-small-3.1-24b-instruct");
+ assert.equal(modelFor({JARVIS_CODER_MODEL:"@cf/custom/coder"},"implementation-specialist"),"@cf/custom/coder");
 });
