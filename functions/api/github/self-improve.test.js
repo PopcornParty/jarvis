@@ -1,7 +1,13 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {allowedPath,parseChanges} from "./self-improve.js";
+import {allowedPath,parseChanges,isQuotaError} from "./self-improve.js";
 
+test("self-improvement recognises provider-wide exhausted AI quota errors",()=>{
+ assert.equal(isQuotaError(Object.assign(new Error("CLOUDFLARE_AI_QUOTA_EXHAUSTED"),{code:"AI_QUOTA_EXHAUSTED"})),true);
+ assert.equal(isQuotaError(new Error("You used up your daily free allocation of neurons.")),true);
+ assert.equal(isQuotaError(new Error("Workers AI request timed out")),false);
+ assert.equal(isQuotaError(new Error("Invalid model response")),false);
+});
 test("self-improvement accepts application and test source but blocks security and deployment files",()=>{
  assert.equal(allowedPath("public/app.js"),false);
  assert.equal(allowedPath("public/index.html"),false);
