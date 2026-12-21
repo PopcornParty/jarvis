@@ -114,7 +114,7 @@ export function evaluateImprovementCycle({
 
 /** Group deterministic benchmark outcomes into skills so progress is attributable. */
 export function summarizeSkillBenchmarks(cases=[]) {
-  const groups={calculations:["addition","precedence","brackets"],planning:["planning"],reasoning:["unsupported-honesty"],conversation:["greeting"]};
+  const groups={calculations:["addition","precedence","brackets","division","negative","natural-percent","natural-square-root","division-zero"],planning:["planning"],reasoning:["unsupported-honesty"],conversation:["greeting"]};
   return Object.entries(groups).map(([skill,ids])=>{
     const selected=cases.filter(item=>ids.includes(item.id)&&typeof item.passed==="boolean");
     const passed=count(selected,item=>item.passed);
