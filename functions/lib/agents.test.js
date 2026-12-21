@@ -90,3 +90,22 @@ test("multi-agent run reports real worker progress and run statistics",async()=>
  assert.ok(events.some(event=>event.stage==="evaluation"));
  assert.equal(events.at(-1).stage,"complete");
 });
+
+
+test("voice-mode orchestration keeps the original fixed team without recursive spawning",async()=>{
+ let delegationCalls=0;
+ const env={AI:{async run(_model,payload){
+  const system=payload.messages[0]?.content||"";
+  if(system.includes("principal intelligence. Identify the actual goal"))return {response:JSON.stringify({goal:"Voice request",strategy:"One specialist",tasks:[{id:"voice-arch",role:"architect",task:"Answer the voice request"}]})};
+  if(system.includes("task-specific JARVIS specialist agent"))return {response:"A concise voice-safe answer."};
+  if(system.includes("Independently score this specialist result"))return {response:JSON.stringify({score:9,issues:[]})};
+  if(system.includes("principal intelligence and final decision-maker"))return {response:"A concise voice-safe answer."};
+  if(system.includes("Independently audit the final answer"))return {response:JSON.stringify({score:9,issues:[]})};
+  if(system.includes("delegation supervisor")){delegationCalls++;return {response:JSON.stringify({tasks:[{id:"must-not-run",role:"child",guidance:"Do more work.",task:"Spawn a child agent for this voice request."}]})};}
+  throw Error("Unexpected voice-mode model stage: "+system.slice(0,80));
+ }}};
+ const result=await runMultiAgent(env,[{role:"system",content:"Original voice system prompt."},{role:"user",content:"Please explain this substantial technical issue clearly and briefly for voice chat."}],[],{enabledRoles:["architect"],allowRecursive:false});
+ assert.equal(result.stats.planned,1);
+ assert.equal(result.stats.children,0);
+ assert.equal(delegationCalls,0);
+});
