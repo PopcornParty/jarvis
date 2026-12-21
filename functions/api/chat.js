@@ -41,7 +41,7 @@ export async function onRequestPost({request,env}) {
  const messages=[];
  for(const item of input){if(!item||!["user","assistant"].includes(item.role)||typeof item.content!=="string"||item.content.length>MAX_CONTENT_LENGTH)return Response.json({error:"Invalid message format."},{status:400,headers});messages.push({role:item.role,content:item.content})}
  try {
-  const system=[buildSystemPrompt(getAvailableSkills(env)),PRINCIPAL_CONSTITUTION];
+  const system=[buildSystemPrompt(getAvailableSkills(env)),PRINCIPAL_CONSTITUTION,"PROACTIVE SELF-AUDIT: For every substantive request, check your proposed answer or work for bugs, missing requirements, contradictions, unsupported claims and simpler reliable approaches. For code, actively seek defects and regression risks, and verify important assumptions with available tools and tests. Delegate distinct useful subproblems to real specialist model calls; a specialist may request a further task-specific child agent when it identifies independent work. Never create agents just to inflate counts. Track parent-child lineage and report only real completed calls. Apply verified lessons to future instructions and retrieved knowledge through reviewed changes. Do not claim permanent agent creation, model-weight training or learning unless the relevant persistence operation is confirmed."];
   if(preferences.length)system.push("CHAT-LOCAL STYLE PREFERENCES (apply only in this conversation):\n"+preferences.map(x=>"- "+x).join("\n"));
   if(env.DB){
    const saved=await env.DB.prepare("SELECT content FROM memories WHERE github_login=? AND device_id=? ORDER BY created_at DESC LIMIT 30").bind(session.github_login,deviceId).all();
