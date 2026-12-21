@@ -33,3 +33,17 @@ test("independent core handles natural percentage and square-root calculations",
  assert.equal(runCoreEngine("sqrt 144").reply,"√144 = 12");
  assert.match(runCoreEngine("square root of -9").reply,/negative number/);
 });
+
+test("independent core understands natural-language arithmetic",()=>{
+ assert.equal(runCoreEngine("add 12 and 8").reply,"12 + 8 = 20");
+ assert.equal(runCoreEngine("subtract 4 from 15").reply,"15 - 4 = 11");
+ assert.equal(runCoreEngine("multiply 6 by 7").reply,"6 × 7 = 42");
+ assert.equal(runCoreEngine("divide 18 by 3").reply,"18 ÷ 3 = 6");
+ assert.match(runCoreEngine("divide 5 by 0").reply,/Division by zero/);
+});
+
+test("independent core calculates averages and medians",()=>{
+ assert.equal(runCoreEngine("average of 10, 20, 30").reply,"Average of 10, 20, 30 = 20");
+ assert.equal(runCoreEngine("median of 9 1 5").reply,"Median of 1, 5, 9 = 5");
+ assert.equal(runCoreEngine("median of 2, 4, 8, 10").reply,"Median of 2, 4, 8, 10 = 6");
+});
