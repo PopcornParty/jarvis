@@ -86,7 +86,7 @@ export function runCoreEngine(message){
  if(!text)return {reply:"Send me a message and I'll help with the capabilities available in my independent core.",intent:"empty",confidence:1};
  if(/^(hi|hello|hey|hiya|good morning|good afternoon|good evening)[!. ]*$/i.test(text))
   return {reply:"Hello! I'm JARVIS. My independent core is online. I can handle basic calculations, structured task planning and core system checks without an external AI model.",intent:"greeting",confidence:1};
- if(/\b(what can you do|your capabilities|help me|help menu)\b/i.test(text))
+ if(/\b(what can you do|your capabilities|help menu)\b/i.test(text)||/^help me[!. ]*$/i.test(text))
   return {reply:"My independent core currently supports:\n• Arithmetic with brackets and standard operators.\n• Structured five-step task plans.\n• Basic intent detection and input validation.\n• Persistent knowledge and saved lessons through JARVIS's existing database.\n\nOpen-ended conversation, live research and advanced code generation still require a language model. I won't pretend otherwise.",intent:"capabilities",confidence:1};
  let natural;
  try { natural=evaluateNaturalCalculation(text); }
