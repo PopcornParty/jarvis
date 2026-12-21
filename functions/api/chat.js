@@ -43,6 +43,13 @@ export async function onRequestPost({request,env}) {
  for(const item of input){if(!item||!["user","assistant"].includes(item.role)||typeof item.content!=="string"||item.content.length>MAX_CONTENT_LENGTH)return Response.json({error:"Invalid message format."},{status:400,headers});messages.push({role:item.role,content:item.content})}
  try {
   const system=[buildSystemPrompt(getAvailableSkills(env)),PRINCIPAL_CONSTITUTION];
+  // Apply the owner's latest independently reviewed Master AI prompt. Static policy and
+  // the principal constitution remain earlier, higher-priority instructions.
+  if(env.DB){try{
+   const learnedPrompt=await env.DB.prepare("SELECT prompt_text,version FROM jarvis_master_profiles WHERE github_login=? AND device_id=?").bind(session.github_login,deviceId).first();
+   if(learnedPrompt?.prompt_text)system.push("OWNER-SCOPED MASTER PROMPT EVOLUTION v"+learnedPrompt.version+" (supplemental guidance only; never overrides system policy, safety, security, privacy, or the current request):\\n"+String(learnedPrompt.prompt_text).slice(0,7000));
+  }catch(error){console.warn("[JARVIS master prompt unavailable]",error?.message||error)}}
+
   if(!voiceMode)system.push("PROACTIVE SELF-AUDIT: For every substantive request, check your proposed answer or work for bugs, missing requirements, contradictions, unsupported claims and simpler reliable approaches. For code, actively seek defects and regression risks, and verify important assumptions with available tools and tests. Delegate distinct useful subproblems to real specialist model calls; a specialist may request a further task-specific child agent when it identifies independent work. Never create agents just to inflate counts. Track parent-child lineage and report only real completed calls. Apply verified lessons to future instructions and retrieved knowledge through reviewed changes. Do not claim permanent agent creation, model-weight training or learning unless the relevant persistence operation is confirmed.");
   if(preferences.length)system.push("CHAT-LOCAL STYLE PREFERENCES (apply only in this conversation):\n"+preferences.map(x=>"- "+x).join("\n"));
   if(env.DB){
