@@ -129,6 +129,39 @@ export function compareSkillBenchmarks(current=[],previous=[]) {
  });
 }
 
+
+/**
+ * Execute deterministic specialist checks against supplied cycle evidence.
+ * These are bounded software-governance checks, not autonomous AI reviewers.
+ */
+export function runSpecialistChecks({intent="unknown",changedFiles=[],benchmark=[],feedback=[],safeguards={}}={}){
+ const files=changedFiles.map(x=>String(x).toLowerCase());
+ const valid=benchmark.filter(x=>x&&typeof x.passed==="boolean");
+ const failed=valid.filter(x=>!x.passed);
+ const validRatings=feedback.filter(x=>x&&["helpful","needs_work"].includes(x.rating));
+ const checks={
+  architect:{relevant:true,pass:files.length>0,evidence:files.length+" changed-file scope item(s) supplied"},
+  "domain-expert":{relevant:intent!=="unknown",pass:valid.length>0,evidence:valid.length+" executable benchmark result(s) supplied"},
+  "implementation-specialist":{relevant:files.length>0,pass:valid.length>0&&failed.length===0,evidence:valid.length+" benchmark(s), "+failed.length+" failure(s)"},
+  "research-analyst":{relevant:/research|compare|current|latest|source/.test(intent),pass:false,evidence:"No external source bundle supplied; research claims cannot be verified offline"},
+  critic:{relevant:true,pass:failed.length===0&&valid.length>0,evidence:failed.length+" benchmark failure(s) found"},
+  "security-reviewer":{relevant:true,pass:safeguards.ownerScoped===true&&safeguards.codeChangesDisabled===true,evidence:"Owner-scoped="+Boolean(safeguards.ownerScoped)+", code changes disabled="+Boolean(safeguards.codeChangesDisabled)},
+  "test-engineer":{relevant:true,pass:valid.length>=8&&failed.length===0,evidence:valid.length+" benchmark cases; "+failed.length+" failed"},
+  "user-advocate":{relevant:true,pass:validRatings.length>0,evidence:validRatings.length+" user rating(s); no rating is treated as proof of correctness"},
+  "fact-checker":{relevant:true,pass:valid.length>0&&failed.length===0,evidence:"Checked "+valid.length+" expected-versus-actual benchmark outcomes"},
+  "performance-engineer":{relevant:files.length>0,pass:false,evidence:"No timing or resource measurements supplied"},
+  "accessibility-reviewer":{relevant:files.some(x=>/public|css|html|component|ui/.test(x)),pass:false,evidence:"No accessibility audit results supplied"},
+  "data-engineer":{relevant:files.some(x=>/migration|database|schema|data/.test(x)),pass:safeguards.dataSchemaChecked===true,evidence:"Database schema check supplied="+Boolean(safeguards.dataSchemaChecked)},
+  "api-integrator":{relevant:files.some(x=>/api|route|worker|function/.test(x)),pass:safeguards.apiContractChecked===true,evidence:"API contract check supplied="+Boolean(safeguards.apiContractChecked)},
+  "documentation-writer":{relevant:files.length>0,pass:safeguards.docsPresent===true,evidence:"Documentation evidence supplied="+Boolean(safeguards.docsPresent)},
+  "devops-engineer":{relevant:files.length>0,pass:safeguards.ciPassed===true,evidence:"CI success supplied="+Boolean(safeguards.ciPassed)}
+ };
+ return IMPROVEMENT_ROLES.map(role=>{
+  const check=checks[role];
+  return {role,status:!check.relevant?"not-needed":check.pass?"passed":"blocked",executed:true,evidence:check.evidence};
+ });
+}
+
 /** Every role gets an explicit remit; relevance determines whether it has work. */
 export function assignSpecialistChecks({intent="unknown",changedFiles=[]}={}) {
   const files = changedFiles.map(x => String(x).toLowerCase());
