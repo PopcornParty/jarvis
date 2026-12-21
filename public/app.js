@@ -277,6 +277,7 @@ $("#submitCodeChange").addEventListener("click",async()=>{const repo=$("#repoSel
 const fullImproveButton=$("#runFullSelfImprove");
 if(fullImproveButton){
  const fullStatus=$("#fullImproveStatus"),fullLog=$("#fullImproveLog");let fullRunActive=false,fullRequestInFlight=false,fullSeenSequence=0,fullLatestStage="Waiting for JARVIS to report its current stage.",fullLastMessage="No progress has been recorded yet.",fullPollBusy=false;
+ function cleanProviderError(value){return String(value||"").replace(/(?:CLOUDFLARE_AI_QUOTA_EXHAUSTED:\s*){2,}/g,"CLOUDFLARE_AI_QUOTA_EXHAUSTED: ").replace(/\s+/g," ").trim();}
  function fullLogLine(title,detail,href){const row=document.createElement("div");row.className="auto-log-item";const heading=document.createElement("b");heading.textContent=title;const body=document.createElement("p");body.textContent=detail;row.append(heading,body);if(href){const a=document.createElement("a");a.href=href;a.target="_blank";a.rel="noopener noreferrer";a.textContent="Open GitHub update";row.append(a)}fullLog.append(row);while(fullLog.children.length>100)fullLog.firstChild.remove()}
  async function refreshFullTraining(heartbeat=false){
   if(fullPollBusy)return;fullPollBusy=true;
@@ -293,11 +294,11 @@ if(fullImproveButton){
      if(heartbeat)fullLogLine("10-SECOND STATUS UPDATE","JARVIS is still processing the active run. Current phase: "+fullLatestStage+". Latest detailed server report: "+fullLastMessage+". The next report will appear when another phase completes or in 10 seconds.");
     }else if(!fullRequestInFlight&&fullRunActive){
      fullRunActive=false;fullImproveButton.disabled=false;$("#fullImproveOrb").classList.remove("active");
-     fullStatus.textContent=run.status==="completed"?"TRAINING RESTORED · "+(run.summary||"The saved training run completed."):"PREVIOUS RUN "+String(run.status||"ended").toUpperCase()+" · "+(run.summary||"The run is no longer active.");
-     if(run.status==="failed")fullLogLine("PREVIOUS RUN FAILED",run.summary||"The saved run failed.");
+     fullStatus.textContent=run.status==="completed"?"TRAINING RESTORED · "+(run.summary||"The saved training run completed."):"PREVIOUS RUN "+String(run.status||"ended").toUpperCase()+" · "+cleanProviderError(run.summary||"The run is no longer active.");
+     if(run.status==="failed")fullLogLine("PREVIOUS RUN FAILED",cleanProviderError(run.summary||"The saved run failed."));
     }else if(!fullRequestInFlight&&run.status!=="running"){
      fullRunActive=false;fullImproveButton.disabled=false;$("#fullImproveOrb").classList.remove("active");
-     fullStatus.textContent="LATEST RUN · "+String(run.status||"unknown").toUpperCase()+" · "+(run.summary||"No saved summary.");
+     fullStatus.textContent="LATEST RUN · "+String(run.status||"unknown").toUpperCase()+" · "+cleanProviderError(run.summary||"No saved summary.");
     }
    }
   }catch(error){if(heartbeat)fullLogLine("STATUS CHECK","Could not refresh the saved run yet: "+error.message+". JARVIS will retry on the next 10-second check.");}
