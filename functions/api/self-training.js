@@ -29,6 +29,10 @@ async function call(env,model,messages,max_tokens=1100){
   }catch(error){
    lastError=error;
    const message=String(error?.message||error);
+   if(/4006|daily free allocation|used up your daily free allocation|neurons/i.test(message)){
+    const quotaError=Error("CLOUDFLARE_AI_QUOTA_EXHAUSTED: Workers AI daily free allocation is exhausted. No model fallback can use this same exhausted allocation. Wait for the daily reset or configure a separately funded/available inference provider.");
+    quotaError.code="AI_QUOTA_EXHAUSTED";throw quotaError;
+   }
    const retryable=/load failed|network|fetch|timeout|temporar|429|5\\d\\d|overloaded|capacity/i.test(message);
    if(!retryable||attempt===3)break;
    await new Promise(resolve=>setTimeout(resolve,250*attempt));
@@ -40,7 +44,11 @@ async function callWithFallback(env,models,messages,maxTokens,onFallback=async()
  let lastError;
  for(let i=0;i<models.length;i++){
   try{return {model:models[i],response:await call(env,models[i],messages,maxTokens)};}
-  catch(error){lastError=error;if(i<models.length-1)await onFallback(models[i],models[i+1],error);}
+  catch(error){
+   lastError=error;
+   if(error?.code==="AI_QUOTA_EXHAUSTED"||/4006|daily free allocation|neurons/i.test(String(error?.message||error)))throw Error("CLOUDFLARE_AI_QUOTA_EXHAUSTED: "+clean(error?.message||error,320)+" All configured fallback models use the same Cloudflare Workers AI allocation, so no fallback was attempted.");
+   if(i<models.length-1)await onFallback(models[i],models[i+1],error);
+  }
  }
  throw lastError||Error("No available model could complete the request.");
 }
