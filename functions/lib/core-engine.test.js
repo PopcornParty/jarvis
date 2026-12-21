@@ -27,3 +27,9 @@ test("independent core is honest about unsupported requests",()=>{
  assert.equal(result.intent,"unsupported");
  assert.match(result.reply,/haven't sent it to Cloudflare/);
 });
+
+test("independent core handles natural percentage and square-root calculations",()=>{
+ assert.equal(runCoreEngine("What is 20% of 80?").reply,"20% of 80 = 16");
+ assert.equal(runCoreEngine("sqrt 144").reply,"√144 = 12");
+ assert.match(runCoreEngine("square root of -9").reply,/negative number/);
+});
