@@ -31,6 +31,8 @@ async function ensureTables(db){
  await db.prepare("CREATE TABLE IF NOT EXISTS jarvis_improvement_runs (id TEXT PRIMARY KEY,github_login TEXT NOT NULL,device_id TEXT NOT NULL,protocol_version INTEGER NOT NULL,metrics_json TEXT NOT NULL,decision_json TEXT NOT NULL,created_at INTEGER NOT NULL)").run();
  await db.prepare("CREATE INDEX IF NOT EXISTS jarvis_improvement_runs_owner_idx ON jarvis_improvement_runs(github_login,device_id,created_at)").run();
  await db.prepare("CREATE TABLE IF NOT EXISTS jarvis_skill_learning (github_login TEXT NOT NULL,device_id TEXT NOT NULL,skill TEXT NOT NULL,helpful_count INTEGER NOT NULL DEFAULT 0,needs_work_count INTEGER NOT NULL DEFAULT 0,lesson TEXT NOT NULL,updated_at INTEGER NOT NULL,PRIMARY KEY(github_login,device_id,skill))").run();
+ await db.prepare("CREATE TABLE IF NOT EXISTS jarvis_runtime_events (id TEXT PRIMARY KEY,github_login TEXT NOT NULL,device_id TEXT NOT NULL,event_type TEXT NOT NULL,stage TEXT NOT NULL,http_status INTEGER,created_at INTEGER NOT NULL)").run();
+ await db.prepare("CREATE INDEX IF NOT EXISTS jarvis_runtime_events_owner_idx ON jarvis_runtime_events(github_login,device_id,created_at)").run();
 }
 
 async function updateSkillLearning(db,login,deviceId,since,now){
@@ -86,9 +88,10 @@ export async function onRequestPost({request,env}){
  try{
   await ensureTables(env.DB);
   const since=Date.now()-30*86400000;
-  const [feedbackRows,previous]=await Promise.all([
+  const [feedbackRows,previous,runtimeEvents]=await Promise.all([
    env.DB.prepare("SELECT rating FROM agent_feedback WHERE github_login=? AND device_id=? AND created_at>=? ORDER BY created_at DESC LIMIT 500").bind(auth.session.github_login,auth.deviceId,since).all(),
-   getLatest(env.DB,auth.session.github_login,auth.deviceId)
+   getLatest(env.DB,auth.session.github_login,auth.deviceId),
+   env.DB.prepare("SELECT event_type,COUNT(*) AS total FROM jarvis_runtime_events WHERE github_login=? AND device_id=? AND created_at>=? GROUP BY event_type").bind(auth.session.github_login,auth.deviceId,since).all()
   ]);
   const benchmark=runBenchmarks();
   const previousMetrics=previous?.metrics_json?JSON.parse(previous.metrics_json):null;
@@ -98,7 +101,12 @@ export async function onRequestPost({request,env}){
   const id=crypto.randomUUID(),now=Date.now();
   const learnedNow=await updateSkillLearning(env.DB,auth.session.github_login,auth.deviceId,since,now);
   const skillBenchmarks=compareSkillBenchmarks(summarizeSkillBenchmarks(benchmark),previousMetrics?.skillBenchmarks||[]);
-  const metrics={...cycle.metrics,benchmark,skillBenchmarks};
+  const failureCounts=Object.fromEntries((runtimeEvents.results||[]).map(row=>[row.event_type,Number(row.total||0)]));
+  const runtimeFailureTotal=Object.values(failureCounts).reduce((sum,count)=>sum+count,0);
+  const dominantFailure=Object.entries(failureCounts).sort((a,b)=>b[1]-a[1])[0]?.[0]||null;
+  const incidentLesson=runtimeFailureTotal===0?"No recorded chat failures in the last 30 days.":runtimeFailureTotal<3?"A small number of chat failures were recorded. Monitor before changing anything.":dominantFailure==="network_error"?"Network failures are the most common. Check connectivity and request retry behaviour.":dominantFailure==="timeout"?"Timeouts are the most common. Review request duration and cancellation behaviour.":dominantFailure==="server_error"?"Server errors are the most common. Inspect server logs and endpoint dependencies before changing code.":"Client or empty-response failures are most common. Review request validation and response handling.";
+  const runtimeIncidents={windowDays:30,total:runtimeFailureTotal,byType:failureCounts,lesson:incidentLesson};
+  const metrics={...cycle.metrics,benchmark,skillBenchmarks,runtimeIncidents};
   const decision={...cycle.decision,codeChangesAllowed:false};
   await env.DB.prepare("INSERT INTO jarvis_improvement_runs (id,github_login,device_id,protocol_version,metrics_json,decision_json,created_at) VALUES (?,?,?,?,?,?,?)").bind(id,auth.session.github_login,auth.deviceId,1,JSON.stringify(metrics),JSON.stringify(decision),now).run();
   const learned=await env.DB.prepare("SELECT skill,helpful_count,needs_work_count,lesson,updated_at FROM jarvis_skill_learning WHERE github_login=? AND device_id=? ORDER BY skill").bind(auth.session.github_login,auth.deviceId).all();
