@@ -62,7 +62,7 @@ export async function onRequestPost({request,env}) {
  const progressId=typeof body?.progressId==="string"?body.progressId:"";
  if(progressId&&!/^[a-f0-9-]{16,64}$/i.test(progressId))return Response.json({error:"Invalid progress identifier."},{status:400,headers});
  const preferences=Array.isArray(body?.chatPreferences)?body.chatPreferences.filter(x=>typeof x==="string"&&x.length<=500).slice(0,10):[];
- if(!Array.isArray(input)||input.length===0||input.length>MAX_MESSAGES)return Response.json({error:"Provide between 1 and 8 messages."},{status:400,headers});
+ if(!Array.isArray(input)||input.length===0||input.length>MAX_MESSAGES)return Response.json({error:"Provide between 1 and 40 messages."},{status:400,headers});
  const messages=[];
  for(const item of input){if(!item||!["user","assistant"].includes(item.role)||typeof item.content!=="string"||item.content.length>MAX_CONTENT_LENGTH)return Response.json({error:"Invalid message format."},{status:400,headers});messages.push({role:item.role,content:item.content})}
  try {
@@ -116,9 +116,9 @@ export async function onRequestPost({request,env}) {
    if(typeof coordinated?.reply!=="string"||!coordinated.reply.trim()){
     console.warn("[JARVIS multi-agent returned no usable reply; using independent core fallback]");
     const core=runCoreEngine(messages.filter(item=>item.role==="user").at(-1)?.content||"",{history:messages});
-    return Response.json({reply:coreFallback(core,{providerAttempted:true,error:new Error("Multi-agent orchestration returned no usable reply.")}),assistant:"JARVIS",version:"1.0.0",mode:"independent-core-fallback",core:{intent:core.intent,confidence:core.confidence},provider:"cloudflare-workers-ai",providerStatus:"unavailable"},{status:200,headers});
+    return Response.json({reply:coreFallback(core,{providerAttempted:true,error:new Error("Multi-agent orchestration returned no usable reply."),provider:modelProvider}),assistant:"JARVIS",version:"1.0.0",mode:"independent-core-fallback",core:{intent:core.intent,confidence:core.confidence},provider:modelProvider,providerStatus:"unavailable"},{status:200,headers});
    }
-   return Response.json({reply:coordinated.reply,assistant:"JARVIS",version:"0.9.0",mode:coordinated.mode,plan:coordinated.plan||null,workers:coordinated.workers||[],stats:coordinated.stats||null,quality:coordinated.quality||null},{status:200,headers});
+   return Response.json({reply:coordinated.reply,assistant:"JARVIS",version:"1.0.0",mode:coordinated.mode,plan:coordinated.plan||null,workers:coordinated.workers||[],stats:coordinated.stats||null,quality:coordinated.quality||null},{status:200,headers});
   }
   let result,reply="",lastModelError=null;
   for(let attempt=0;attempt<2;attempt++){
@@ -138,6 +138,6 @@ export async function onRequestPost({request,env}) {
    const quota=/CLOUDFLARE_AI_QUOTA_EXHAUSTED|AI_QUOTA_EXHAUSTED|4006|daily free allocation|neurons/i.test(String(lastModelError?.message||lastModelError||""));
    return Response.json({reply:coreFallback(core,{providerAttempted:true,error:lastModelError,provider:modelProvider}),assistant:"JARVIS",version:"1.0.0",mode:"independent-core-fallback",core:{intent:core.intent,confidence:core.confidence},provider:modelProvider,providerStatus:quota?"quota-exhausted":"unavailable"},{status:200,headers});
   }
-  return Response.json({reply,assistant:"JARVIS",version:"0.9.0"},{status:200,headers});
+  return Response.json({reply,assistant:"JARVIS",version:"1.0.0"},{status:200,headers});
  }catch(error){console.error("[JARVIS chat]",error?.message||error);return Response.json({error:"JARVIS could not complete the request. Please try again."},{status:502,headers})}
 }
