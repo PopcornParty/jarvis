@@ -9,8 +9,10 @@ test("self-improvement accepts application and test source but blocks security a
  assert.equal(allowedPath("public/agents.js"),true);
  assert.equal(allowedPath("functions/lib/agents.js"),true);
  assert.equal(allowedPath("functions/lib/identity.js"),true);
- assert.equal(allowedPath("functions/api/chat.js"),true);
- assert.equal(allowedPath("functions/api/research.js"),true);
+ assert.equal(allowedPath("functions/lib/specialists.js"),true);
+ assert.equal(allowedPath("functions/lib/agents.test.js"),true);
+ assert.equal(allowedPath("functions/api/chat.js"),false);
+ assert.equal(allowedPath("functions/api/research.js"),false);
  assert.equal(allowedPath("functions/api/auth/callback.js"),false);
  assert.equal(allowedPath("functions/api/github/change.js"),false);
  assert.equal(allowedPath("functions/api/security.js"),false);
