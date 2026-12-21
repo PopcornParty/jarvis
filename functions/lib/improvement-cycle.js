@@ -162,6 +162,21 @@ export function runSpecialistChecks({intent="unknown",changedFiles=[],benchmark=
  });
 }
 
+
+/** Evaluate read-only runtime evidence collected from the live D1 database. */
+export function evaluateRuntimeEvidence({tables=[],feedbackColumns=[]}={}){
+ const tableSet=new Set(tables),columnSet=new Set(feedbackColumns);
+ const required=["agent_feedback","agent_specialists","jarvis_improvement_runs","jarvis_skill_learning"];
+ const missing=required.filter(name=>!tableSet.has(name));
+ return {
+  databaseReachable:true,
+  requiredTables:required.map(name=>({name,present:tableSet.has(name)})),
+  missingTables:missing,
+  feedbackSkillColumn:columnSet.has("skill"),
+  ready:missing.length===0&&columnSet.has("skill")
+ };
+}
+
 /** Every role gets an explicit remit; relevance determines whether it has work. */
 export function assignSpecialistChecks({intent="unknown",changedFiles=[]}={}) {
   const files = changedFiles.map(x => String(x).toLowerCase());
