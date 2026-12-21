@@ -46,6 +46,7 @@ export async function onRequestPost({request,env}){
  const goal=typeof body?.goal==="string"?body.goal.trim():"";
  const repo=typeof body?.repo==="string"?body.repo:"PopcornParty/jarvis";
  if(repo!=="PopcornParty/jarvis"||goal.length<8||goal.length>1200)return json({error:"Choose the JARVIS repository and describe the improvement (8–1,200 characters)."},400);
+ let branchCreated=null;
  try{
   const meta=await gh(session.access_token,`/repos/${repo}`);
   const base=meta.default_branch;
@@ -80,6 +81,7 @@ export async function onRequestPost({request,env}){
   if(changes.changes.some(x=>!original.has(x.path)||x.content===original.get(x.path).content))return json({error:"The model attempted an unreviewable or unchanged file set. No changes were made."},422);
   const branch=`jarvis/self-improve-${Date.now()}-${crypto.randomUUID().slice(0,8)}`;
   await gh(session.access_token,`/repos/${repo}/git/refs`,"POST",{ref:"refs/heads/"+branch,sha:ref.object.sha});
+  branchCreated=branch;
   const blobs=[];
   for(const change of changes.changes){
    const blob=await gh(session.access_token,`/repos/${repo}/git/blobs`,"POST",{content:change.content,encoding:"utf-8"});
