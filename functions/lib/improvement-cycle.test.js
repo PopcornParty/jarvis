@@ -43,3 +43,11 @@ test("specialist checks always include critical reviewers and select relevant sp
   assert.equal(checks.find(x=>x.role===role).status,"assigned",role);
  }
 });
+
+test("first clean run cannot qualify without a comparison baseline",()=>{
+ const benchmark=Array.from({length:8},()=>({passed:true}));
+ const result=evaluateImprovementCycle({benchmark});
+ assert.equal(result.metrics.trend,"unknown");
+ assert.equal(result.decision.promotion,"blocked");
+ assert.ok(result.investigations.some(x=>x.area==="baseline"));
+});
