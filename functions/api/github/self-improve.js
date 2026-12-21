@@ -2,7 +2,7 @@ import { getSession, json } from "../../lib/security.js";
 
 const GH="https://api.github.com";
 const MAX_FILES=3, MAX_FILE_CHARS=120000;
-const BLOCKED=/^(functions\/api\/(auth|github|security)|functions\/lib\/security\.js|migrations\/|\.github\/|package\.json|package-lock\.json|wrangler\.toml|\.dev\.vars)/i;
+const BLOCKED=/^(functions\/api\/(auth|github|security)|functions\/lib\/security\.js|migrations\/|\.github\/|package\.json|package-lock\.json|wrangler\.toml|\.dev\.vars|public\/(app\.js|index\.html)$)/i;
 function allowedPath(path){
  return typeof path==="string" && path.length<=240 && !path.startsWith("/") &&
   !path.split("/").includes("..") && !BLOCKED.test(path) &&
