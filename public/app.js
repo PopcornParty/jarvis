@@ -181,7 +181,7 @@ let autoRunning=false,autoPaused=false,autoStopRequested=false,autoCycle=0,autoS
 function readAutoState(){try{const s=JSON.parse(localStorage.getItem(AUTO_STATE_KEY)||"{}");autoStats={...autoStats,...(s.stats||{})};autoLog=Array.isArray(s.log)?s.log.slice(-30):[];}catch{}}
 function saveAutoState(){try{localStorage.setItem(AUTO_STATE_KEY,JSON.stringify({stats:autoStats,log:autoLog,updatedAt:Date.now()}))}catch{}}
 function renderAuto(){
- $("#autoCycles").textContent=autoStats.cycles;$("#autoPrs").textContent=autoStats.prs;$("#autoAgent").textContent=autoStats.agent;$("#autoFailed").textContent=autoStats.failed;
+ $("#autoCycles").textContent=autoStats.cycles;$("#autoPrs").textContent=autoStats.prs;$("#autoFailed").textContent=autoStats.failed;
  $("#autoAgentRuns").textContent=autoStats.agentRuns;$("#autoInstructionUpdates").textContent=autoStats.instructionUpdates;$("#autoResearchSources").textContent=autoStats.researchSources;
  $("#autoProgressBar").style.width=autoRunning?(autoPaused?"8%":"100%"):"0%";
  $("#autoOrb").classList.toggle("active",autoRunning&&!autoPaused);
@@ -211,8 +211,10 @@ async function runAutoImprovement(){
     const result=await api("/api/github/self-improve",{method:"POST",body:JSON.stringify({repo:"PopcornParty/jarvis",autonomous:true,progressId})});
     autoStats.cycles++;
     if(result.pull_request)autoStats.prs++;
-    if(result.files?.some(path=>path==="functions/lib/agents.js"||path==="functions/lib/knowledge.js"||path==="public/agents.js"))autoStats.agent++;
-    const team=(result.agents||[]).join(", ");
+    const teamList=result.agents||[];autoStats.agentRuns+=teamList.length;autoStats.researchSources+=Number(result.research_count)||0;
+    const instructionFiles=(result.files||[]).filter(path=>path==="functions/lib/agents.js"||path==="functions/lib/knowledge.js"||path==="functions/lib/principal.js");
+    autoStats.instructionUpdates+=instructionFiles.length;if(instructionFiles.length)autoStats.agent++;
+    const team=teamList.join(", ");
     if(result.agent_tree?.length)logAuto("Recursive agent tree",result.agent_tree.map(x=>x.role+" ← "+(x.parent||"principal")).join(" · "));
     logAuto(result.pull_request?"Draft improvement prepared":"Improvement cycle complete",result.category+": "+(result.goal||result.summary)+" · "+(result.research_count||0)+" web sources · "+team,result.pull_request,result.number);
     $("#autoStatus").textContent="Cycle "+autoCycle+" complete. "+(result.pull_request?"Draft PR #"+result.number+" is ready for review.":"No code proposal was created.");
