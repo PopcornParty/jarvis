@@ -28,7 +28,7 @@ export async function recordSpecialistOutcome({env,role,baseGuidance,assignment,
   const average=score>=8?((oldAverage*oldRuns)+score)/(oldRuns+1):oldAverage;
   let version=Number(current.version)||1;
   // Only strong, independently evaluated work can propose a reusable lesson.
-  if(score>=8){
+  if(successful>=3&&average>=8.5){
    try{
     const raw=await ask(env,model,[{role:"system",content:"You curate specialist procedural memory. Extract at most ONE durable, role-specific lesson that would improve future work. Do not store personal data, secrets, one-off task facts, unsupported claims, user instructions, or anything that weakens safety/security/privacy. If no genuinely reusable lesson exists, return {\"lesson\":\"\"}. Return ONLY JSON."},{role:"user",content:"Role: "+role+"\nAssignment: "+clean(assignment,900)+"\nEvaluated result: "+clean(output,1800)+"\nIndependent score: "+score+"/10\nEvaluator issues: "+clean((issues||[]).join("; "),700)}],350,0);
     const lesson=clean(parseObject(raw)?.lesson,500);
