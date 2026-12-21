@@ -18,11 +18,11 @@ function addAgentFeedback(bubble){
  const status=document.createElement("small");status.className="tool-help";
  const send=async(rating,comment="")=>{
   helpful.disabled=true;improve.disabled=true;
-  try{const result=await api("/api/agent-feedback",{method:"POST",body:JSON.stringify({rating,comment})});status.textContent=result.lessonSaved?"Feedback saved. JARVIS will apply that lesson next time.":"Feedback saved. Thanks."; }
+  try{const result=await api("/api/agent-feedback",{method:"POST",body:JSON.stringify({rating,comment})});status.textContent="Feedback recorded for future independent evaluation."; }
   catch(error){status.textContent="Feedback could not be saved: "+error.message;helpful.disabled=false;improve.disabled=false;}
  };
  helpful.addEventListener("click",()=>send("helpful"));
- improve.addEventListener("click",()=>{const lesson=window.prompt("What should JARVIS improve next time? Be specific (optional):")||"";send("needs_work",lesson)});
+ improve.addEventListener("click",()=>send("needs_work"));
  controls.append(helpful,improve,status);wrap.append(controls);
 }
 function setBusy(v,task=""){$("#systemStatus").textContent=v?"WORKING":"STANDBY";$("#statusDot").classList.toggle("working",v);$("#coreMessage").textContent=v?(task?`Working on: ${task.slice(0,72)}${task.length>72?"…":""}`:"Working on your request"):"Intelligence system ready";form.querySelector(".send-button").disabled=v}
@@ -189,43 +189,62 @@ function renderAuto(){
  $("#autoPause").disabled=!autoRunning;$("#autoPause").textContent=autoPaused?"RESUME":"PAUSE";
  $("#autoStop").disabled=!autoRunning;
  const log=$("#autoLog");log.replaceChildren();
- if(!autoLog.length){const p=document.createElement("p");p.className="tool-help";p.textContent="Autonomous research, agent activity and draft pull requests will appear here.";log.append(p)}
- for(const item of autoLog){const row=document.createElement("div");row.className="auto-log-item";const title=document.createElement("b");title.textContent=item.title;const detail=document.createElement("p");detail.textContent=item.detail;const time=document.createElement("small");time.textContent=item.time;row.append(title,detail,time);if(item.url){const a=document.createElement("a");a.href=item.url;a.target="_blank";a.rel="noopener noreferrer";a.textContent="Review draft PR #"+item.number;row.append(a)}log.append(row)}
+ if(!autoLog.length){const p=document.createElement("p");p.className="tool-help";p.textContent="Autonomous research, specialist activity, tests and automatic update links will appear here.";log.append(p)}
+ for(const item of autoLog){const row=document.createElement("div");row.className="auto-log-item";const title=document.createElement("b");title.textContent=item.title;const detail=document.createElement("p");detail.textContent=item.detail;const time=document.createElement("small");time.textContent=item.time;row.append(title,detail,time);if(item.url){const a=document.createElement("a");a.href=item.url;a.target="_blank";a.rel="noopener noreferrer";a.textContent="Open update PR #"+item.number;row.append(a)}log.append(row)}
 }
 function logAuto(title,detail,url="",number=""){autoLog.push({title,detail,url,number,time:new Date().toLocaleTimeString()});autoLog=autoLog.slice(-100);saveAutoState();renderAuto()}
+async function loadAutoUpdateHistory(){
+ const host=$("#autoUpdates");if(!host)return;
+ host.replaceChildren();const loading=document.createElement("p");loading.className="tool-help";loading.textContent="Loading merged JARVIS updates…";host.append(loading);
+ try{
+  const data=await api("/api/github/self-improve"),updates=data.updates||[];host.replaceChildren();
+  if(!updates.length){const empty=document.createElement("p");empty.className="tool-help";empty.textContent="No automatically merged JARVIS updates yet.";host.append(empty);return;}
+  for(const item of updates){
+   const row=document.createElement("div");row.className="auto-log-item";
+   const title=document.createElement("b");title.textContent="#"+item.number+" · "+item.title;
+   const summary=document.createElement("p");summary.textContent=item.summary||"Verified self-improvement update.";
+   const time=document.createElement("small");time.textContent="Merged "+new Date(item.merged_at).toLocaleString();
+   const link=document.createElement("a");link.href=item.url;link.target="_blank";link.rel="noopener noreferrer";link.textContent="View merged update";
+   row.append(title,summary,time,link);host.append(row);
+  }
+ }catch(error){host.replaceChildren();const p=document.createElement("p");p.className="tool-help";p.textContent="Update history unavailable: "+error.message;host.append(p);}
+}
+$("#refreshAutoUpdates")?.addEventListener("click",loadAutoUpdateHistory);
+document.querySelector('.nav-item[data-view="code"]')?.addEventListener("click",loadAutoUpdateHistory);
+
 function waitIfPaused(){return new Promise(resolve=>{const poll=()=>{if(!autoPaused||autoStopRequested){resolve();return}setTimeout(poll,500)};poll()})}
 function delay(ms){return new Promise(resolve=>setTimeout(resolve,ms))}
 async function runAutoImprovement(){
  if(autoRunning)return;
  autoRunning=true;autoPaused=false;autoStopRequested=false;renderAuto();
- logAuto("Autonomous improvement team started","JARVIS will inspect its live repository, research current guidance, create parallel specialist agents, teach them from evidence and prepare reviewed draft code changes. It repeats until STOP.");
+ logAuto("Autonomous improvement team started","JARVIS will inspect its live repository, research current guidance, run a flat team of real specialist models, write code and regression tests, then wait for CI-gated automatic deployment. It repeats until STOP.");
  try{
   while(!autoStopRequested){
    await waitIfPaused();if(autoStopRequested)break;
    autoCycle++;$("#autoStatus").textContent="Cycle "+autoCycle+": discovering the next worthwhile improvement…";
    logAuto("Cycle "+autoCycle+" · Inspecting repository","Reading the current repository tree and selecting safe source files.");
-   logAuto("Research phase started","The server is beginning external research, recursive agent delegation and implementation. Live server events will appear below.");
+   logAuto("Research phase started","The server is beginning external research, independent specialist reviews and implementation. Live server events will appear below.");
    let progressTimer=null,progressBusy=false,seenProgress=0;const progressId=crypto.randomUUID();
    progressTimer=setInterval(async()=>{if(progressBusy)return;progressBusy=true;try{const snapshot=await api("/api/agent-progress?id="+encodeURIComponent(progressId));const p=snapshot.progress;if(p){for(const event of (p.events||[])){if(event.sequence>seenProgress){seenProgress=event.sequence;logAuto(event.stage,event.message);}}}}catch{}finally{progressBusy=false}},900);
    try{
     const result=await api("/api/github/self-improve",{method:"POST",body:JSON.stringify({repo:"PopcornParty/jarvis",autonomous:true,progressId})});
     autoStats.cycles++;
-    if(result.pull_request)autoStats.prs++;
+    if(result.pull_request&&!result.pending)autoStats.prs++;
     const teamList=result.agents||[];autoStats.agentRuns+=teamList.length;autoStats.researchSources+=Number(result.research_count)||0;
-    const instructionFiles=(result.files||[]).filter(path=>path==="functions/lib/agents.js"||path==="functions/lib/knowledge.js"||path==="functions/lib/principal.js");
+    const instructionFiles=(result.files||[]).filter(path=>["functions/lib/agents.js","functions/lib/knowledge.js","functions/lib/principal.js","functions/lib/specialists.js","public/agents.js","functions/api/chat.js"].includes(path));
     autoStats.instructionUpdates+=instructionFiles.length;if(instructionFiles.length)autoStats.agent++;
-    const team=teamList.join(", ");
-    if(result.agent_tree?.length)logAuto("Recursive agent tree",result.agent_tree.map(x=>x.role+" ← "+(x.parent_role||x.parent||"principal")).join(" · "));
-    logAuto(result.pull_request?"Draft improvement prepared":"Improvement cycle complete",result.category+": "+(result.goal||result.summary)+" · "+(result.research_count||0)+" web sources · "+team,result.pull_request,result.number);
-    $("#autoStatus").textContent="Cycle "+autoCycle+" complete. "+(result.pull_request?"Draft PR #"+result.number+" is ready for review.":"No code proposal was created.");
+    const team=teamList.map(agent=>typeof agent==="string"?agent:(agent.role||"Specialist")+" ("+(agent.model||"model unavailable")+") "+(agent.status||"")).join(", ");
+    if(team)logAuto("Specialist model results",team);
+    logAuto(result.pending?"Waiting for CI / automatic deployment":result.pull_request?"Verified update queued":"Improvement cycle complete",(result.category||"Update")+": "+(result.goal||result.summary)+" · "+(result.research_count||0)+" web sources · "+team,result.pull_request,result.number);
+    $("#autoStatus").textContent=result.pending?"Waiting for the previous update to pass CI and auto-merge.":result.pull_request?"Update #"+result.number+" is being tested and will merge automatically only if all checks pass.":"No safe code proposal was created.";
    }catch(error){
     autoStats.failed++;logAuto("Cycle "+autoCycle+" failed",error.message+" · No completed agent or research counts were added for this failed request.");$("#autoStatus").textContent="Cycle "+autoCycle+" encountered an issue: "+error.message;
    }finally{if(progressTimer)clearInterval(progressTimer)}
    saveAutoState();renderAuto();
-   if(!autoStopRequested){await delay(5000);await waitIfPaused()}
+   if(!autoStopRequested){await delay(12000);await waitIfPaused()}
   }
-  $("#autoStatus").textContent="Stopped safely after the current improvement request. Completed draft PRs remain available for review.";
-  logAuto("Run stopped","No further cycles will start. Nothing was merged or deployed.");
+  $("#autoStatus").textContent="Stopped safely after the current improvement request. Any update already queued will continue through automated checks.";
+  logAuto("Run stopped","No further improvement cycles will start; queued updates continue through their test and deployment pipeline.");
  }finally{autoRunning=false;autoPaused=false;autoStopRequested=false;renderAuto()}
 }
 readAutoState();renderAuto();
