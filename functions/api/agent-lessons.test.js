@@ -5,7 +5,31 @@ import {sign} from "../lib/security.js";
 const secret="test-jarvis-session-secret",sessionId="session-1234567890";
 async function setup({device="0123456789abcdef",rows=[]}={}){
  const calls=[];
- const env={JARVIS_SESSION_SECRET:secret,DB:{prepare(sql){return {bind(...args){return {first:async()=>sql.startsWith("SELECT id, access_token")?{id:sessionId,access_token:"token",github_login:"PopcornParty",expires_at:Date.now()+60000}:sql.startsWith("SELECT COUNT")?{total:rows.length}:null,all:async()=>({results:rows}),run:async()=>{calls.push({sql,args});if(sql.startsWith("INSERT"))rows.push({id:args[0],lesson:args[3],created_at:args[4]});if(sql.startsWith("DELETE"))rows.length=0;return {success:true}}}}}}};
+ const env={
+  JARVIS_SESSION_SECRET:secret,
+  DB:{
+   prepare(sql){
+    return {
+     bind(...args){
+      return {
+       first:async()=>{
+        if(sql.startsWith("SELECT id, access_token"))return {id:sessionId,access_token:"token",github_login:"PopcornParty",expires_at:Date.now()+60000};
+        if(sql.startsWith("SELECT COUNT"))return {total:rows.length};
+        return null;
+       },
+       all:async()=>({results:rows}),
+       run:async()=>{
+        calls.push({sql,args});
+        if(sql.startsWith("INSERT"))rows.push({id:args[0],lesson:args[3],created_at:args[4]});
+        if(sql.startsWith("DELETE"))rows.length=0;
+        return {success:true};
+       }
+      };
+     }
+    };
+   }
+  }
+ };
  const signature=await sign(sessionId,secret);
  const request=(method="GET",body)=>new Request("https://jarvis.example/api/agent-lessons",{method,headers:{Cookie:"jarvis_session="+sessionId+"."+signature,"X-JARVIS-Device":device,"Content-Type":"application/json"},body:body===undefined?undefined:JSON.stringify(body)});
  return {env,request,calls,rows};
