@@ -236,7 +236,7 @@ async function runAutoImprovement(){
     const team=teamList.map(agent=>typeof agent==="string"?agent:(agent.role||"Specialist")+" ("+(agent.model||"model unavailable")+") "+(agent.status||"")).join(", ");
     if(team)logAuto("Specialist model results",team);
     logAuto(result.pending?"Waiting for CI / automatic deployment":result.pull_request?"Verified update queued":"Improvement cycle complete",(result.category||"Update")+": "+(result.goal||result.summary)+" · "+(result.research_count||0)+" web sources · "+team,result.pull_request,result.number);
-    $("#autoStatus").textContent=result.pending?"Waiting for the previous update to pass CI and auto-merge.":result.pull_request?"Update #"+result.number+" is being tested and will merge automatically only if all checks pass.":"No safe code proposal was created.");
+    $("#autoStatus").textContent=result.pending?"Waiting for the previous update to pass CI and auto-merge.":result.pull_request?"Update #"+result.number+" is being tested and will merge automatically only if all checks pass.":"No safe code proposal was created.";
    }catch(error){
     autoStats.failed++;logAuto("Cycle "+autoCycle+" failed",error.message+" · No completed agent or research counts were added for this failed request.");$("#autoStatus").textContent="Cycle "+autoCycle+" encountered an issue: "+error.message;
    }finally{if(progressTimer)clearInterval(progressTimer)}
