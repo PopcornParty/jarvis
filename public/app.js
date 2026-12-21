@@ -77,7 +77,7 @@ async function sendMessage(text,{fromCall=false}={}){
  if(correction){const preference="Do not narrate routine actions or announce obvious progress. Work quietly, then give a concise result when there is something useful to report.";if(!chatPreferences.includes(preference))chatPreferences.push(preference);const note="Got it. I’ll skip routine play-by-play for the rest of this chat and focus on the result.";addMessage("user",clean);addMessage("assistant",note);history.push({role:"user",content:clean},{role:"assistant",content:note});lastAssistantReply=note;saveChatHistory();if(fromCall){updateTranscript("YOU",clean);updateTranscript("JARVIS",note);speak(note)}return;}
  if(fromCall){pauseRecognition();setCallState("Thinking…",/\bwho (created|made|founded) you\b|\bwho is your (creator|founder)\b/i.test(clean)?"Identifying my creator…":"Working through your request…");updateTranscript("YOU",clean);clearTimeout(thinkingSpeechTimer);if(/\b(search|research|look up|find sources|investigate|build|create|code|fix|debug|analyse|analyze|compare|plan|calculate|run tests|check the repo|inspect)\b/i.test(clean)){thinkingSpeechTimer=setTimeout(()=>{if(callActive&&activeRequest&&!assistantSpeaking)speak("I'll work through that now.",{resumeListening:false})},1800)}}
  addMessage("user",clean);history.push({role:"user",content:clean});await saveChatHistory();promptBox.value="";promptBox.style.height="auto";setBusy(true,clean);if(callActive)stopVoiceOutput();const taskLabel=clean.replace(/\s+/g," ").trim().slice(0,72);const pending=addMessage("assistant",`Working on: ${taskLabel}${clean.length>72?"…":""}`,"");pending.classList.add("typing");const progressId=crypto.randomUUID();let progressTimer=null,progressBusy=false;
- try{let r,d,attempt=0;progressTimer=setInterval(async()=>{if(progressBusy||!activeRequest)return;progressBusy=true;try{const snapshot=await api("/api/agent-progress?id="+encodeURIComponent(progressId));const p=snapshot.progress;if(p){const done=Number(p.completed||0),failed=Number(p.failed||0),total=Number(p.planned||0);const workers=(p.workers||[]).map(w=>w.role+": "+w.status).join(" · ");pending.textContent=p.stage==="complete"?`Specialist run complete · ${done}/${total} completed · ${failed} failed · ${(p.elapsed_ms/1000).toFixed(1)}s`:`${p.message||"JARVIS is coordinating specialists"}\n${done}/${total} completed · ${failed} failed\n${workers}`;messages.scrollTop=messages.scrollHeight;const stats=$("#agentStats");if(stats&&p.stage==="complete")stats.textContent=`Last run: ${done} completed, ${failed} failed, ${p.duration_ms||p.elapsed_ms} ms elapsed.`;}}catch{}finally{progressBusy=false}},900);while(true){activeRequest=new AbortController();const timeout=setTimeout(()=>activeRequest?.abort(),120000);try{r=await fetch("/api/chat",{method:"POST",headers:{"Content-Type":"application/json","X-JARVIS-Device":deviceId},body:JSON.stringify({messages:history.slice(-8),chatPreferences,progressId}),signal:activeRequest.signal});clearTimeout(timeout);if(r.ok)break;d=await r.json().catch(()=>({}));const transient=[408,429,500,502,503,504].includes(r.status);if(!transient||attempt>=2)throw Error(d.error||`AI service unavailable (${r.status})`)}catch(err){clearTimeout(timeout);if(err.name==="AbortError"&&attempt<2){attempt++;await new Promise(resolve=>setTimeout(resolve,700*attempt));continue}if(err.name==="TypeError"&&attempt<2){attempt++;await new Promise(resolve=>setTimeout(resolve,700*attempt));continue}throw err}attempt++;await new Promise(resolve=>setTimeout(resolve,700*attempt))}
+ try{let r,d,attempt=0;progressTimer=setInterval(async()=>{if(progressBusy||!activeRequest)return;progressBusy=true;try{const snapshot=await api("/api/agent-progress?id="+encodeURIComponent(progressId));const p=snapshot.progress;if(p){const done=Number(p.completed||0),failed=Number(p.failed||0),total=Number(p.planned||0);const workers=(p.agents||p.workers||[]).map(w=>`${w.role} [${w.status}]${w.parent?" ← "+w.parent:""}`).join(" · ");const liveEvents=(p.events||[]).slice(-14).map(e=>`[${new Date(e.at).toLocaleTimeString()}] ${e.message}`).join("\n");pending.textContent=`${p.message||"JARVIS is coordinating specialists"}\n${done}/${total} completed · ${failed} failed · ${(p.agents||[]).length} agents · ${(p.agents||[]).filter(a=>a.parent).length} child agents\n${workers}\n\nLIVE LOG\n${liveEvents}`;messages.scrollTop=messages.scrollHeight;const stats=$("#agentStats");if(stats&&p.stage==="complete")stats.textContent=`Last run: ${done} completed, ${failed} failed, ${p.duration_ms||p.elapsed_ms} ms elapsed.`;}}catch{}finally{progressBusy=false}},900);while(true){activeRequest=new AbortController();const timeout=setTimeout(()=>activeRequest?.abort(),120000);try{r=await fetch("/api/chat",{method:"POST",headers:{"Content-Type":"application/json","X-JARVIS-Device":deviceId},body:JSON.stringify({messages:history.slice(-8),chatPreferences,progressId,voiceMode:fromCall===true}),signal:activeRequest.signal});clearTimeout(timeout);if(r.ok)break;d=await r.json().catch(()=>({}));const transient=[408,429,500,502,503,504].includes(r.status);if(!transient||attempt>=2)throw Error(d.error||`AI service unavailable (${r.status})`)}catch(err){clearTimeout(timeout);if(err.name==="AbortError"&&attempt<2){attempt++;await new Promise(resolve=>setTimeout(resolve,700*attempt));continue}if(err.name==="TypeError"&&attempt<2){attempt++;await new Promise(resolve=>setTimeout(resolve,700*attempt));continue}throw err}attempt++;await new Promise(resolve=>setTimeout(resolve,700*attempt))}
  let reply="";
  if(r.headers.get("content-type")?.includes("text/event-stream")&&r.body){
   const reader=r.body.getReader(),decoder=new TextDecoder();let buffer="";
@@ -177,56 +177,60 @@ $("#selfImproveCode").addEventListener("click",async()=>{
 
 
 const AUTO_STATE_KEY="jarvis_auto_improve_state";
-const autoGoals=[
- {name:"Specialist agent development",goal:"Review the specialist role definitions, task-to-agent routing, team selection and agent evaluation. Improve the smaller specialist agents so each role has a clear purpose, knows when it should be selected, has concise task-specific instructions, and avoids overlap. Add or refine a role only where a real capability gap exists. Preserve the principal, critic, security reviewer, test engineer and independent auditor safeguards. Inspect existing tests and update relevant tests if needed."},
- {name:"Knowledge and learning quality",goal:"Audit the curated knowledge retrieval and learning guidance. Improve how the principal and specialist agents retrieve relevant knowledge, apply owner-approved lessons safely, identify missing knowledge, and avoid treating retrieved content as instructions. Preserve existing behaviour and add regression tests where appropriate."},
- {name:"User experience and reliability",goal:"Inspect the JARVIS user interface and ordinary application logic for concrete usability bugs, mobile layout issues, confusing status messages or reliability problems. Fix only clearly evidenced issues, preserve working features, and add safe regression coverage where practical."}
-];
-let autoRunning=false,autoPaused=false,autoStopRequested=false,autoCycle=0,autoStats={cycles:0,prs:0,agent:0,failed:0},autoLog=[];
+let autoRunning=false,autoPaused=false,autoStopRequested=false,autoCycle=0,autoStats={cycles:0,prs:0,agent:0,failed:0,agentRuns:0,instructionUpdates:0,researchSources:0},autoLog=[];
 function readAutoState(){try{const s=JSON.parse(localStorage.getItem(AUTO_STATE_KEY)||"{}");autoStats={...autoStats,...(s.stats||{})};autoLog=Array.isArray(s.log)?s.log.slice(-30):[];}catch{}}
 function saveAutoState(){try{localStorage.setItem(AUTO_STATE_KEY,JSON.stringify({stats:autoStats,log:autoLog,updatedAt:Date.now()}))}catch{}}
 function renderAuto(){
- $("#autoCycles").textContent=autoStats.cycles;$("#autoPrs").textContent=autoStats.prs;$("#autoAgent").textContent=autoStats.agent;$("#autoFailed").textContent=autoStats.failed;
- $("#autoProgressBar").style.width=(autoCycle/autoGoals.length*100)+"%";
+ $("#autoCycles").textContent=autoStats.cycles;$("#autoPrs").textContent=autoStats.prs;$("#autoFailed").textContent=autoStats.failed;
+ $("#autoAgentRuns").textContent=autoStats.agentRuns;$("#autoInstructionUpdates").textContent=autoStats.instructionUpdates;$("#autoResearchSources").textContent=autoStats.researchSources;
+ $("#autoProgressBar").style.width=autoRunning?(autoPaused?"8%":"100%"):"0%";
  $("#autoOrb").classList.toggle("active",autoRunning&&!autoPaused);
- $("#autoStart").disabled=autoRunning||autoCycle>=autoGoals.length;
+ $("#autoStart").disabled=autoRunning;
  $("#autoPause").disabled=!autoRunning;$("#autoPause").textContent=autoPaused?"RESUME":"PAUSE";
  $("#autoStop").disabled=!autoRunning;
  const log=$("#autoLog");log.replaceChildren();
- if(!autoLog.length){const p=document.createElement("p");p.className="tool-help";p.textContent="Activity and draft pull requests will appear here.";log.append(p)}
+ if(!autoLog.length){const p=document.createElement("p");p.className="tool-help";p.textContent="Autonomous research, agent activity and draft pull requests will appear here.";log.append(p)}
  for(const item of autoLog){const row=document.createElement("div");row.className="auto-log-item";const title=document.createElement("b");title.textContent=item.title;const detail=document.createElement("p");detail.textContent=item.detail;const time=document.createElement("small");time.textContent=item.time;row.append(title,detail,time);if(item.url){const a=document.createElement("a");a.href=item.url;a.target="_blank";a.rel="noopener noreferrer";a.textContent="Review draft PR #"+item.number;row.append(a)}log.append(row)}
 }
-function logAuto(title,detail,url="",number=""){autoLog.push({title,detail,url,number,time:new Date().toLocaleTimeString()});autoLog=autoLog.slice(-30);saveAutoState();renderAuto()}
+function logAuto(title,detail,url="",number=""){autoLog.push({title,detail,url,number,time:new Date().toLocaleTimeString()});autoLog=autoLog.slice(-100);saveAutoState();renderAuto()}
 function waitIfPaused(){return new Promise(resolve=>{const poll=()=>{if(!autoPaused||autoStopRequested){resolve();return}setTimeout(poll,500)};poll()})}
+function delay(ms){return new Promise(resolve=>setTimeout(resolve,ms))}
 async function runAutoImprovement(){
  if(autoRunning)return;
- if(autoCycle>=autoGoals.length)autoCycle=0;
  autoRunning=true;autoPaused=false;autoStopRequested=false;renderAuto();
- logAuto("Improvement cycle started","JARVIS will inspect permitted source files and prepare a draft proposal. No protected files can be edited.");
+ logAuto("Autonomous improvement team started","JARVIS will inspect its live repository, research current guidance, create parallel specialist agents, teach them from evidence and prepare reviewed draft code changes. It repeats until STOP.");
  try{
-  while(autoCycle<autoGoals.length&&!autoStopRequested){
+  while(!autoStopRequested){
    await waitIfPaused();if(autoStopRequested)break;
-   const task=autoGoals[autoCycle];$("#autoStatus").textContent="Cycle "+(autoCycle+1)+"/"+autoGoals.length+": "+task.name;
-   logAuto("Inspecting: "+task.name,"Selecting relevant existing files and evaluating a focused change.");
+   autoCycle++;$("#autoStatus").textContent="Cycle "+autoCycle+": discovering the next worthwhile improvement…";
+   logAuto("Cycle "+autoCycle+" · Inspecting repository","Reading the current repository tree and selecting safe source files.");
+   logAuto("Research phase started","The server is beginning external research, recursive agent delegation and implementation. Live server events will appear below.");
+   let progressTimer=null,progressBusy=false,seenProgress=0;const progressId=crypto.randomUUID();
+   progressTimer=setInterval(async()=>{if(progressBusy)return;progressBusy=true;try{const snapshot=await api("/api/agent-progress?id="+encodeURIComponent(progressId));const p=snapshot.progress;if(p){for(const event of (p.events||[])){if(event.sequence>seenProgress){seenProgress=event.sequence;logAuto(event.stage,event.message);}}}}catch{}finally{progressBusy=false}},900);
    try{
-    const result=await api("/api/github/self-improve",{method:"POST",body:JSON.stringify({repo:"PopcornParty/jarvis",goal:task.goal})});
-    autoStats.cycles++;autoStats.prs++;
-    if(result.files?.some(path=>path==="functions/lib/agents.js"))autoStats.agent++;
-    logAuto("Draft proposal created",result.summary+" · "+(result.files||[]).join(", "),result.pull_request,result.number);
-    $("#autoStatus").textContent="Cycle "+(autoCycle+1)+" complete. Draft PR #"+result.number+" is ready for review.";
+    const result=await api("/api/github/self-improve",{method:"POST",body:JSON.stringify({repo:"PopcornParty/jarvis",autonomous:true,progressId})});
+    autoStats.cycles++;
+    if(result.pull_request)autoStats.prs++;
+    const teamList=result.agents||[];autoStats.agentRuns+=teamList.length;autoStats.researchSources+=Number(result.research_count)||0;
+    const instructionFiles=(result.files||[]).filter(path=>path==="functions/lib/agents.js"||path==="functions/lib/knowledge.js"||path==="functions/lib/principal.js");
+    autoStats.instructionUpdates+=instructionFiles.length;if(instructionFiles.length)autoStats.agent++;
+    const team=teamList.join(", ");
+    if(result.agent_tree?.length)logAuto("Recursive agent tree",result.agent_tree.map(x=>x.role+" ← "+(x.parent_role||x.parent||"principal")).join(" · "));
+    logAuto(result.pull_request?"Draft improvement prepared":"Improvement cycle complete",result.category+": "+(result.goal||result.summary)+" · "+(result.research_count||0)+" web sources · "+team,result.pull_request,result.number);
+    $("#autoStatus").textContent="Cycle "+autoCycle+" complete. "+(result.pull_request?"Draft PR #"+result.number+" is ready for review.":"No code proposal was created.");
    }catch(error){
-    autoStats.failed++;logAuto("Cycle failed",error.message);$("#autoStatus").textContent="Cycle "+(autoCycle+1)+" failed: "+error.message;
-   }
-   autoCycle++;saveAutoState();renderAuto();
-   if(autoCycle<autoGoals.length&&!autoStopRequested){await new Promise(resolve=>setTimeout(resolve,1200));await waitIfPaused()}
+    autoStats.failed++;logAuto("Cycle "+autoCycle+" failed",error.message+" · No completed agent or research counts were added for this failed request.");$("#autoStatus").textContent="Cycle "+autoCycle+" encountered an issue: "+error.message;
+   }finally{if(progressTimer)clearInterval(progressTimer)}
+   saveAutoState();renderAuto();
+   if(!autoStopRequested){await delay(5000);await waitIfPaused()}
   }
-  $("#autoStatus").textContent=autoStopRequested?"Stopped safely after the current request.":"Improvement run finished. Review every draft PR and its CI results before merging.";
-  logAuto(autoStopRequested?"Run stopped":"Run complete",autoStopRequested?"No further cycles will start. Any completed draft PRs remain available for review.":"All scheduled cycles have finished. Nothing was merged or deployed.");
+  $("#autoStatus").textContent="Stopped safely after the current improvement request. Completed draft PRs remain available for review.";
+  logAuto("Run stopped","No further cycles will start. Nothing was merged or deployed.");
  }finally{autoRunning=false;autoPaused=false;autoStopRequested=false;renderAuto()}
 }
 readAutoState();renderAuto();
-$("#autoStart").addEventListener("click",()=>{if(autoCycle>=autoGoals.length)autoCycle=0;runAutoImprovement()});
-$("#autoPause").addEventListener("click",()=>{if(!autoRunning)return;autoPaused=!autoPaused;$("#autoStatus").textContent=autoPaused?"Paused after the current request.":"Resuming improvement cycles.";renderAuto()});
+$("#autoStart").addEventListener("click",runAutoImprovement);
+$("#autoPause").addEventListener("click",()=>{if(!autoRunning)return;autoPaused=!autoPaused;$("#autoStatus").textContent=autoPaused?"Paused after the current request.":"Resuming autonomous improvement.";renderAuto()});
 $("#autoStop").addEventListener("click",()=>{autoStopRequested=true;autoPaused=false;$("#autoStatus").textContent="Stopping after the current request finishes…";renderAuto()});
 $("#autoClearLog").addEventListener("click",()=>{if(!confirm("Clear the saved improvement activity log?"))return;autoLog=[];saveAutoState();renderAuto()});
 
