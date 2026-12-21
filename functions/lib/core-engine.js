@@ -56,7 +56,14 @@ export function runCoreEngine(message){
   return {reply:"Hello! I'm JARVIS. My independent core is online. I can handle basic calculations, structured task planning and core system checks without an external AI model.",intent:"greeting",confidence:1};
  if(/\b(what can you do|your capabilities|help me|help menu)\b/i.test(text))
   return {reply:"My independent core currently supports:\n• Arithmetic with brackets and standard operators.\n• Structured five-step task plans.\n• Basic intent detection and input validation.\n• Persistent knowledge and saved lessons through JARVIS's existing database.\n\nOpen-ended conversation, live research and advanced code generation still require a language model. I won't pretend otherwise.",intent:"capabilities",confidence:1};
- const natural=evaluateNaturalCalculation(text);\n if(natural){if(!Number.isFinite(natural.result))return {reply:"The result is outside the supported range.",intent:"calculation",confidence:0.9};return {reply:natural.expression+" = "+Number(natural.result.toPrecision(12)),intent:natural.kind,confidence:0.99};}\n const expression=extractExpression(text);
+ let natural;
+ try { natural=evaluateNaturalCalculation(text); }
+ catch(error) { return {reply:"I recognised a calculation, but couldn't safely evaluate it: "+error.message,intent:"calculation",confidence:0.9}; }
+ if(natural){
+  if(!Number.isFinite(natural.result))return {reply:"The result is outside the supported range.",intent:"calculation",confidence:0.9};
+  return {reply:natural.expression+" = "+Number(natural.result.toPrecision(12)),intent:natural.kind,confidence:0.99};
+ }
+ const expression=extractExpression(text);
  if(expression){try{return {reply:expression+" = "+evaluateExpression(expression),intent:"calculation",confidence:0.99};}catch(error){return {reply:"I recognised a calculation, but couldn't safely evaluate it: "+error.message,intent:"calculation",confidence:0.9};}}
  if(/\b(plan|break down|steps to|how do i|how can i)\b/i.test(text)){
   const steps=makePlan(text);
