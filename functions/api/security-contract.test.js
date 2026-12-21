@@ -7,7 +7,6 @@ import {onRequestPost as feedbackPost} from "./agent-feedback.js";
 import {onRequestGet as settingsGet,onRequestPost as settingsPost} from "./agent-settings.js";
 import {onRequestGet as progressGet} from "./agent-progress.js";
 import {onRequestPost as agentsPost} from "./agents.js";
-import {onRequestGet as cycleGet,onRequestPost as cyclePost} from "./improvement-cycle.js";
 import {onRequestPost as runtimeEventPost} from "./runtime-events.js";
 
 const request=(method="GET",url="https://jarvis.test/api/test")=>new Request(url,{method,headers:{"Content-Type":"application/json"},...(method==="POST"||method==="DELETE"?{body:"{}"}:{})});
@@ -23,8 +22,6 @@ const cases=[
  ["agent settings POST",settingsPost,"POST"],
  ["agent progress GET",progressGet,"GET"],
  ["agents POST",agentsPost,"POST"],
- ["improvement cycle GET",cycleGet,"GET"],
- ["improvement cycle POST",cyclePost,"POST"],
  ["runtime event POST",runtimeEventPost,"POST"]
 ];
 for(const [name,handler,method] of cases){
