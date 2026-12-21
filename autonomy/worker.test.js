@@ -14,7 +14,7 @@ test("scheduled cycle records benchmark and feedback evidence without code chang
  assert.equal(result.results[0].benchmarkCases,8);
  assert.equal(result.results[0].rolesAssigned,15);
  assert.equal(inserts.length,2);assert.equal(inserts[0][0],"skill");assert.match(inserts[0][6],/Needs-work ratings are higher/);
- const metrics=JSON.parse(inserts[0][4]),decision=JSON.parse(inserts[0][5]);
+ const runInsert=inserts.find(x=>x.length===7);const metrics=JSON.parse(runInsert[4]),decision=JSON.parse(runInsert[5]);
  assert.equal(metrics.scheduled,true);
  assert.equal(decision.codeChangesAllowed,false);
 });
