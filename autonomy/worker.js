@@ -8,6 +8,11 @@ const BENCHMARK=[
  ["addition","What is 17 + 25?","calculation","42"],
  ["precedence","Calculate 2 + 3 * 4","calculation","14"],
  ["brackets","(8 + 2) * 3","calculation","30"],
+ ["division","What is 144 / 12?","calculation","12"],
+ ["negative","What is -7 + 2?","calculation","-5"],
+ ["natural-percent","Calculate 12.5% of 200","percentage","25"],
+ ["natural-square-root","sqrt 144","square-root","12"],
+ ["division-zero","What is 10 / 0?","calculation","Division by zero"],
  ["percentage","What is 25% of 80?","percentage","20"],
  ["square-root","square root of 81","square-root","9"],
  ["planning","Make a plan to organise a project","planning"],
@@ -44,7 +49,7 @@ async function updateSkillLearning(db,deviceId,since,now){
 function benchmark(){
  return BENCHMARK.map(([id,input,intent,contains])=>{
   const out=runCoreEngine(input);
-  return {id,passed:out.intent===intent&&(!contains||out.reply.includes(contains)),expectedIntent:intent,actualIntent:out.intent};
+  return {id,passed:out.intent===intent&&(!contains||out.reply.toLowerCase().includes(contains.toLowerCase())),expectedIntent:intent,actualIntent:out.intent};
  });
 }
 export async function runScheduledCycle(env,now=Date.now()){
