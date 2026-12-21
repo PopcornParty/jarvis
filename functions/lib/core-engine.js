@@ -12,14 +12,12 @@ export function evaluateExpression(source){
  const tokens=tokenizeExpression(source);let index=0;
  const peek=()=>tokens[index],take=()=>tokens[index++];
  function primary(){
-  if(peek()==="+"){take();return primary();}
-  if(peek()==="-"){take();return -primary();}
   if(peek()==="("){take();const value=additive();if(take()!==")")throw new Error("Missing closing parenthesis.");return value;}
   const token=take();if(!numberPattern.test(token||""))throw new Error("Expected a number.");
   const value=Number(token);if(!Number.isFinite(value))throw new Error("Number is outside the supported range.");return value;
  }
  function power(){let left=primary();if(peek()==="^"){take();left=Math.pow(left,unary());}return left;}
- function unary(){return power();}
+ function unary(){if(peek()==="+"){take();return unary();}if(peek()==="-"){take();return -unary();}return power();}
  function multiplicative(){let left=unary();while(["*","/","%"].includes(peek())){const op=take(),right=unary();if((op==="/"||op==="%")&&right===0)throw new Error("Division by zero is undefined.");left=op==="*"?left*right:op==="/"?left/right:left%right;}return left;}
  function additive(){let left=multiplicative();while(peek()==="+"||peek()==="-"){const op=take(),right=multiplicative();left=op==="+"?left+right:left-right;}return left;}
  const result=additive();if(index!==tokens.length)throw new Error("The expression contains an unexpected value.");
