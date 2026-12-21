@@ -27,7 +27,25 @@ async function ensureTables(db){
  await db.prepare("CREATE INDEX IF NOT EXISTS jarvis_improvement_runs_owner_idx ON jarvis_improvement_runs(github_login,device_id,created_at)").run();
  await db.prepare("CREATE TABLE IF NOT EXISTS jarvis_skill_learning (github_login TEXT NOT NULL,device_id TEXT NOT NULL,skill TEXT NOT NULL,helpful_count INTEGER NOT NULL DEFAULT 0,needs_work_count INTEGER NOT NULL DEFAULT 0,lesson TEXT NOT NULL,updated_at INTEGER NOT NULL,PRIMARY KEY(github_login,device_id,skill))").run();
 }
-function runBenchmarks(){
+
+async function updateSkillLearning(db,login,deviceId,since,now){
+ const columns=await db.prepare("PRAGMA table_info(agent_feedback)").all();
+ if(!(columns.results||[]).some(column=>column.name==="skill")){
+  try{await db.prepare("ALTER TABLE agent_feedback ADD COLUMN skill TEXT NOT NULL DEFAULT 'general'").run();}
+  catch(error){const refreshed=await db.prepare("PRAGMA table_info(agent_feedback)").all();if(!(refreshed.results||[]).some(column=>column.name==="skill"))throw error;}
+ }
+ const rows=await db.prepare("SELECT skill,SUM(CASE WHEN rating='helpful' THEN 1 ELSE 0 END) AS helpful,SUM(CASE WHEN rating='needs_work' THEN 1 ELSE 0 END) AS needs_work FROM agent_feedback WHERE github_login=? AND device_id=? AND created_at>=? GROUP BY skill").bind(login,deviceId,since).all();
+ const results=[];
+ for(const row of rows.results||[]){
+  const skill=["calculations","planning","coding","research","general"].includes(row.skill)?row.skill:"general";
+  const helpful=Number(row.helpful||0),needsWork=Number(row.needs_work||0),total=helpful+needsWork;
+  const lesson=total<3?"Collect more feedback before changing this skill.":needsWork>helpful?"Needs-work ratings are higher. Prioritise clearer verification, ask for missing requirements, and check the result before responding.":helpful>needsWork?"Feedback is positive. Preserve the current approach and continue checking for regressions.":"Feedback is mixed. Inspect examples and avoid changing the skill until the cause is understood.";
+  await db.prepare("INSERT INTO jarvis_skill_learning (github_login,device_id,skill,helpful_count,needs_work_count,lesson,updated_at) VALUES (?,?,?,?,?,?,?) ON CONFLICT(github_login,device_id,skill) DO UPDATE SET helpful_count=excluded.helpful_count,needs_work_count=excluded.needs_work_count,lesson=excluded.lesson,updated_at=excluded.updated_at").bind(login,deviceId,skill,helpful,needsWork,lesson,now).run();
+  results.push({skill,helpful_count:helpful,needs_work_count:needsWork,lesson,updated_at:now});
+ }
+ return results;
+}
+\nfunction runBenchmarks(){
  return BENCHMARK.map(test=>{
   const result=runCoreEngine(test.input);
   const passed=result.intent===test.intent&&(!test.contains||result.reply.includes(test.contains));
@@ -43,7 +61,7 @@ export async function onRequestGet({request,env}){
   await ensureTables(env.DB);
   const [latest,feedback,skills]=await Promise.all([
    env.DB.prepare("SELECT id,protocol_version,metrics_json,decision_json,created_at FROM jarvis_improvement_runs WHERE github_login=? AND device_id=? ORDER BY created_at DESC LIMIT 1").bind(auth.session.github_login,auth.deviceId).first(),
-   env.DB.prepare("SELECT COUNT(*) AS total,SUM(CASE WHEN rating='helpful' THEN 1 ELSE 0 END) AS helpful,SUM(CASE WHEN rating='needs_work' THEN 1 ELSE 0 END) AS needs_work FROM agent_feedback WHERE github_login=? AND device_id=? AND created_at>=?").bind(auth.session.github_login,auth.deviceId,Date.now()-30*86400000).first(),
+   env.DB.prepare("SELECT COUNT(*) AS total,SUM(CASE WHEN rating='helpful' THEN 1 ELSE 0 END) AS helpful,SUM(CASE WHEN rating='needs_work' THEN 1 ELSE 0 END) AS needs_work FROM agent_feedback WHERE github_login=? AND device_id=? AND created_at>=?").bind(auth.session.github_login,auth.deviceId,since).first(),
    env.DB.prepare("SELECT skill,helpful_count,needs_work_count,lesson,updated_at FROM jarvis_skill_learning WHERE github_login=? AND device_id=? ORDER BY skill").bind(auth.session.github_login,auth.deviceId).all()
   ]);
   return response({ok:true,latest:latest?{...latest,metrics:JSON.parse(latest.metrics_json),decision:JSON.parse(latest.decision_json)}:null,feedback:{total:Number(feedback?.total||0),helpful:Number(feedback?.helpful||0),needsWork:Number(feedback?.needs_work||0)},skillLearning:skills.results||[],roles:IMPROVEMENT_ROLES,autonomousSchedule:false,codeGeneration:false});
@@ -53,19 +71,19 @@ export async function onRequestPost({request,env}){
  const auth=await owner(request,env);if(auth.error)return auth.error;
  try{
   await ensureTables(env.DB);
-  const [feedbackRows,previous]=await Promise.all([
-   env.DB.prepare("SELECT rating FROM agent_feedback WHERE github_login=? AND device_id=? AND created_at>=? ORDER BY created_at DESC LIMIT 500").bind(auth.session.github_login,auth.deviceId,Date.now()-30*86400000).all(),
+  const since=Date.now()-30*86400000;\n  const [feedbackRows,previous]=await Promise.all([
+   env.DB.prepare("undefined").bind(auth.session.github_login,auth.deviceId,Date.now()-30*86400000).all(),
    getLatest(env.DB,auth.session.github_login,auth.deviceId)
   ]);
   const benchmark=runBenchmarks();
   const previousMetrics=previous?.metrics_json?JSON.parse(previous.metrics_json):null;
   const cycle=evaluateImprovementCycle({feedback:feedbackRows.results||[],benchmark,previous:previousMetrics});
-  const checks=assignSpecialistChecks({intent:"research self-improvement",changedFiles:["functions/api","functions/lib","public/app.js","migrations"]});
+  const checks=assignSpecialistChecks({intent:"research self-improvement",changedFiles:["functions/api","functions/lib","public/app.js","migrations"]});\n  const learnedNow=await updateSkillLearning(env.DB,auth.session.github_login,auth.deviceId,since,now);
   const id=crypto.randomUUID(),now=Date.now();
   const skillBenchmarks=compareSkillBenchmarks(summarizeSkillBenchmarks(benchmark),previousMetrics?.skillBenchmarks||[]);\n  const metrics={...cycle.metrics,benchmark,skillBenchmarks};
   const decision={...cycle.decision,codeChangesAllowed:false};
   await env.DB.prepare("INSERT INTO jarvis_improvement_runs (id,github_login,device_id,protocol_version,metrics_json,decision_json,created_at) VALUES (?,?,?,?,?,?,?)").bind(id,auth.session.github_login,auth.deviceId,1,JSON.stringify(metrics),JSON.stringify(decision),now).run();
   const learned=await env.DB.prepare("SELECT skill,helpful_count,needs_work_count,lesson,updated_at FROM jarvis_skill_learning WHERE github_login=? AND device_id=? ORDER BY skill").bind(auth.session.github_login,auth.deviceId).all();
-  return response({ok:true,id,stage:"complete",protocolVersion:1,metrics,skillLearning:learned.results||[],investigations:cycle.investigations,decision,meta:cycle.meta,specialistChecks:checks,rolesUsed:checks.filter(x=>x.status==="assigned").map(x=>x.role),message:"Evidence cycle completed. This run measured the independent core and reviewed recorded feedback; it did not generate code or claim AI-agent execution."});
+  return response({ok:true,id,stage:"complete",protocolVersion:1,metrics,skillLearning:learned.results||learnedNow,investigations:cycle.investigations,decision,meta:cycle.meta,specialistChecks:checks,rolesUsed:checks.filter(x=>x.status==="assigned").map(x=>x.role),message:"Evidence cycle completed. This run measured the independent core and reviewed recorded feedback; it did not generate code or claim AI-agent execution."});
  }catch(error){console.error("[JARVIS improvement cycle POST]",error?.message||error);return response({error:"The improvement cycle failed safely. "+String(error?.message||"").slice(0,180)},500);}
 }
