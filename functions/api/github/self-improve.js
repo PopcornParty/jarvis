@@ -88,11 +88,11 @@ export async function runRecursiveAgents({parents,modelCall,repoMap="",codeConte
    const signature=(role+"|"+task).toLowerCase().replace(/\s+/g," ");
    if(seen.has(signature))continue;
    seen.add(signature);
-   candidates.push({id:"child-"+(registry.length+candidates.length+1),role,guidance,task,success:String(raw.success||"Provide evidence, findings and a measurable acceptance test.").slice(0,300),parent:raw.parent.id,depth:generation});
+   candidates.push({id:"child-"+(registry.length+candidates.length+1),role,guidance,task,success:String(raw.success||"Provide evidence, findings and a measurable acceptance test.").slice(0,300),parent:raw.parent.id,parent_role:raw.parent.role,depth:generation});
   }
   if(!candidates.length)break;
   for(const child of candidates){
-   registry.push({id:child.id,role:child.role,parent:child.parent,depth:child.depth,status:"queued",task:child.task});
+   registry.push({id:child.id,role:child.role,parent:child.parent,parent_role:child.parent_role,depth:child.depth,status:"queued",task:child.task});
    await onProgress("agent-created","Created child agent "+child.role+" from "+child.parent+".",{agent_id:child.id,parent_id:child.parent,depth:child.depth});
   }
   const completed=await Promise.all(candidates.map(async child=>{
