@@ -13,7 +13,10 @@
   const host=$("#agentStats"),roles=$("#agentRoleStats");if(!host||!roles)return;
   host.textContent="Loading specialist performance…";roles.replaceChildren();
   try{
-   const data=await api("/api/self-training"),specialists=data.specialists||[],runs=data.runs||[];
+   const [profileResult,historyResult]=await Promise.allSettled([api("/api/specialist-training"),api("/api/self-training")]);
+   const history=historyResult.status==="fulfilled"?historyResult.value:{};
+   const specialists=(profileResult.status==="fulfilled"?profileResult.value.profiles:history.specialists)||[];
+   const runs=history.runs||[];
    const totalRuns=specialists.reduce((n,x)=>n+(Number(x.successful_runs)||0),0);
    const certified=specialists.filter(x=>x.status==="certified").length;
    const avg=specialists.length?specialists.reduce((n,x)=>n+(Number(x.average_score)||0),0)/specialists.length:0;
