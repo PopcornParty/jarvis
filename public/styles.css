@@ -122,3 +122,5 @@ body::before{content:"";position:fixed;inset:0;pointer-events:none;z-index:0;opa
 /* Retired: coding and self-update now belong in the main conversation. */
 #codeView,#trainView{display:none!important}
 .nav-item[data-view="code"],.nav-item[data-view="train"]{display:none!important}
+
+.chat-generated-media{display:block;max-width:min(100%,720px);max-height:70vh;width:auto;height:auto;margin-top:12px;border:1px solid #24445f;border-radius:12px;background:#071321;object-fit:contain}
