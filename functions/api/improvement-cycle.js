@@ -72,16 +72,19 @@ export async function onRequestPost({request,env}){
  const auth=await owner(request,env);if(auth.error)return auth.error;
  try{
   await ensureTables(env.DB);
-  const since=Date.now()-30*86400000;\n  const [feedbackRows,previous]=await Promise.all([
+  const since=Date.now()-30*86400000;
+  const [feedbackRows,previous]=await Promise.all([
    env.DB.prepare("SELECT rating FROM agent_feedback WHERE github_login=? AND device_id=? AND created_at>=? ORDER BY created_at DESC LIMIT 500").bind(auth.session.github_login,auth.deviceId,since).all(),
    getLatest(env.DB,auth.session.github_login,auth.deviceId)
   ]);
   const benchmark=runBenchmarks();
   const previousMetrics=previous?.metrics_json?JSON.parse(previous.metrics_json):null;
   const cycle=evaluateImprovementCycle({feedback:feedbackRows.results||[],benchmark,previous:previousMetrics});
-  const checks=assignSpecialistChecks({intent:"research self-improvement",changedFiles:["functions/api","functions/lib","public/app.js","migrations"]});\n  const learnedNow=await updateSkillLearning(env.DB,auth.session.github_login,auth.deviceId,since,now);
+  const checks=assignSpecialistChecks({intent:"research self-improvement",changedFiles:["functions/api","functions/lib","public/app.js","migrations"]});
   const id=crypto.randomUUID(),now=Date.now();
-  const skillBenchmarks=compareSkillBenchmarks(summarizeSkillBenchmarks(benchmark),previousMetrics?.skillBenchmarks||[]);\n  const metrics={...cycle.metrics,benchmark,skillBenchmarks};
+  const learnedNow=await updateSkillLearning(env.DB,auth.session.github_login,auth.deviceId,since,now);
+  const skillBenchmarks=compareSkillBenchmarks(summarizeSkillBenchmarks(benchmark),previousMetrics?.skillBenchmarks||[]);
+  const metrics={...cycle.metrics,benchmark,skillBenchmarks};
   const decision={...cycle.decision,codeChangesAllowed:false};
   await env.DB.prepare("INSERT INTO jarvis_improvement_runs (id,github_login,device_id,protocol_version,metrics_json,decision_json,created_at) VALUES (?,?,?,?,?,?,?)").bind(id,auth.session.github_login,auth.deviceId,1,JSON.stringify(metrics),JSON.stringify(decision),now).run();
   const learned=await env.DB.prepare("SELECT skill,helpful_count,needs_work_count,lesson,updated_at FROM jarvis_skill_learning WHERE github_login=? AND device_id=? ORDER BY skill").bind(auth.session.github_login,auth.deviceId).all();
