@@ -5,7 +5,7 @@ import { PRINCIPAL_CONSTITUTION } from "../lib/principal.js";
 import { getSession } from "../lib/security.js";
 import { runMultiAgent, shouldOrchestrate } from "../lib/agents.js";
 import { runCoreEngine } from "../lib/core-engine.js";
-const MAX_MESSAGES=8,MAX_CONTENT_LENGTH=8000,DEFAULT_MODEL="@cf/zai-org/glm-4.7-flash";
+const MAX_MESSAGES=40,MAX_CONTENT_LENGTH=30000,DEFAULT_MODEL="@cf/zai-org/glm-4.7-flash";
 function extractReply(result){
  const candidates=[
   result?.response,
