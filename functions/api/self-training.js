@@ -17,7 +17,7 @@ function textOf(r){for(const v of [r?.response,r?.choices?.[0]?.message?.content
 function parseObject(raw){const s=String(raw||"").replace(/^```(?:json)?\s*/i,"").replace(/\s*```$/,"");const a=s.indexOf("{"),b=s.lastIndexOf("}");if(a<0||b<=a)return null;try{return JSON.parse(s.slice(a,b+1));}catch{return null;}}
 function modelFor(env,role){
  const keys={"architect":"JARVIS_ARCHITECT_MODEL","domain-expert":"JARVIS_EXPERT_MODEL","implementation-specialist":"JARVIS_CODER_MODEL","research-analyst":"JARVIS_RESEARCH_MODEL","critic":"JARVIS_CRITIC_MODEL","security-reviewer":"JARVIS_SECURITY_MODEL","test-engineer":"JARVIS_TEST_MODEL","user-advocate":"JARVIS_EXPERT_MODEL","fact-checker":"JARVIS_CRITIC_MODEL","performance-engineer":"JARVIS_CODER_MODEL","accessibility-reviewer":"JARVIS_EXPERT_MODEL","data-engineer":"JARVIS_CODER_MODEL","api-integrator":"JARVIS_CODER_MODEL","documentation-writer":"JARVIS_RESEARCH_MODEL","devops-engineer":"JARVIS_SECURITY_MODEL"};
- const defaults={architect:"@cf/qwen/qwen3.8-27b","domain-expert":"@cf/meta/llama-3.3-70b-instruct-fp8-fast","user-advocate":"@cf/meta/llama-3.3-70b-instruct-fp8-fast","implementation-specialist":"@cf/qwen/qwen2.5-coder-32b-instruct","performance-engineer":"@cf/qwen/qwen2.5-coder-32b-instruct","data-engineer":"@cf/qwen/qwen2.5-coder-32b-instruct","api-integrator":"@cf/qwen/qwen2.5-coder-32b-instruct","research-analyst":"@cf/meta/llama-3.3-70b-instruct-fp8-fast","documentation-writer":"@cf/meta/llama-3.3-70b-instruct-fp8-fast",critic:"@cf/mistralai/mistral-small-3.1-24b-instruct","security-reviewer":"@cf/mistralai/mistral-small-3.1-24b-instruct","test-engineer":"@cf/mistralai/mistral-small-3.1-24b-instruct","fact-checker":"@cf/mistralai/mistral-small-3.1-24b-instruct","accessibility-reviewer":"@cf/mistralai/mistral-small-3.1-24b-instruct","devops-engineer":"@cf/mistralai/mistral-small-3.1-24b-instruct"};
+ const defaults={architect:"@cf/meta/llama-3.3-70b-instruct-fp8-fast","domain-expert":"@cf/meta/llama-3.3-70b-instruct-fp8-fast","user-advocate":"@cf/meta/llama-3.3-70b-instruct-fp8-fast","implementation-specialist":"@cf/qwen/qwen2.5-coder-32b-instruct","performance-engineer":"@cf/qwen/qwen2.5-coder-32b-instruct","data-engineer":"@cf/qwen/qwen2.5-coder-32b-instruct","api-integrator":"@cf/qwen/qwen2.5-coder-32b-instruct","research-analyst":"@cf/meta/llama-3.3-70b-instruct-fp8-fast","documentation-writer":"@cf/meta/llama-3.3-70b-instruct-fp8-fast",critic:"@cf/mistralai/mistral-small-3.1-24b-instruct","security-reviewer":"@cf/mistralai/mistral-small-3.1-24b-instruct","test-engineer":"@cf/mistralai/mistral-small-3.1-24b-instruct","fact-checker":"@cf/mistralai/mistral-small-3.1-24b-instruct","accessibility-reviewer":"@cf/mistralai/mistral-small-3.1-24b-instruct","devops-engineer":"@cf/mistralai/mistral-small-3.1-24b-instruct"};
  return (keys[role]&&env[keys[role]])||defaults[role]||env.JARVIS_WORKER_MODEL||env.JARVIS_MODEL||DEFAULT_MODEL;
 }
 async function call(env,model,messages,max_tokens=1100){
@@ -25,12 +25,36 @@ async function call(env,model,messages,max_tokens=1100){
  const output=textOf(result);if(!output)throw Error("Model returned an empty response");return output;
 }
 async function searchWeb(query){
- const r=await fetch("https://html.duckduckgo.com/html/?q="+encodeURIComponent(query),{headers:{"User-Agent":"Mozilla/5.0 (compatible; JARVIS/1.0)","Accept":"text/html"},signal:AbortSignal.timeout(9000)});
- if(!r.ok)throw Error("Web search unavailable ("+r.status+")");
- const html=await r.text(),decode=s=>String(s||"").replace(/<[^>]*>/g," ").replace(/&amp;/g,"&").replace(/&quot;/g,'"').replace(/&#x27;|&#39;/g,"'").replace(/&lt;/g,"<").replace(/&gt;/g,">").replace(/\s+/g," ").trim(),results=[];
- const re=/<a[^>]*class=["'][^"']*result__a[^"']*["'][^>]*href=["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi;let m;
- while((m=re.exec(html))&&results.length<8){try{let u=m[1].replace(/&amp;/g,"&");const parsed=new URL(u,"https://duckduckgo.com"),target=parsed.searchParams.get("uddg");if(target)u=decodeURIComponent(target);const safe=new URL(u);if(!["https:","http:"].includes(safe.protocol))continue;const tail=html.slice(re.lastIndex,re.lastIndex+1500),sn=tail.match(/class=["'][^"']*result__snippet[^"']*["'][^>]*>([\s\S]*?)<\//i);results.push({title:decode(m[2]).slice(0,180),url:safe.href,snippet:decode(sn?.[1]||"").slice(0,420)});}catch{}}
- return results;
+ const endpoints=[
+  "https://html.duckduckgo.com/html/?q="+encodeURIComponent(query),
+  "https://www.google.com/search?gbv=1&q="+encodeURIComponent(query)
+ ];
+ const decode=s=>String(s||"").replace(/<script[\s\S]*?<\/script>/gi," ").replace(/<style[\s\S]*?<\/style>/gi," ").replace(/<[^>]*>/g," ").replace(/&amp;/g,"&").replace(/&quot;/g,'"').replace(/&#x27;|&#39;/g,"'").replace(/&lt;/g,"<").replace(/&gt;/g,">").replace(/&#(\d+);/g,(_,n)=>String.fromCodePoint(Number(n))).replace(/\s+/g," ").trim();
+ for(const endpoint of endpoints){
+  try{
+   const r=await fetch(endpoint,{headers:{"User-Agent":"Mozilla/5.0 (compatible; JARVIS/1.0)","Accept":"text/html"},signal:AbortSignal.timeout(9000)});
+   if(!r.ok)continue;
+   const html=await r.text(),results=[],seen=new Set();
+   const patterns=[
+    /<a[^>]*class=["'][^"']*result__a[^"']*["'][^>]*href=["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi,
+    /<a[^>]*href=["'](https?:\/\/[^"'& ]+)["'][^>]*>([\s\S]*?)<\/a>/gi
+   ];
+   for(const re of patterns){let m;while((m=re.exec(html))&&results.length<8){
+    try{
+     let raw=m[1].replace(/&amp;/g,"&");const parsed=new URL(raw,"https://duckduckgo.com");
+     const target=parsed.searchParams.get("uddg");if(target)raw=target;
+     const safe=new URL(raw);if(!["https:","http:"].includes(safe.protocol))continue;
+     if(/(duckduckgo\.com|google\.com|accounts\.google\.com)$/i.test(safe.hostname))continue;
+     if(seen.has(safe.href))continue;seen.add(safe.href);
+     const title=decode(m[2]).slice(0,180);if(title.length<8)continue;
+     const tail=html.slice(re.lastIndex,re.lastIndex+1800),sn=tail.match(/class=["'][^"']*(?:result__snippet|VwiC3b|aCOpRe)[^"']*["'][^>]*>([\s\S]*?)<\//i);
+     results.push({title,url:safe.href,snippet:decode(sn?.[1]||"").slice(0,420)});
+    }catch{}
+   }}
+   if(results.length)return results;
+  }catch(error){console.warn("[JARVIS research provider]",error?.message||error);}
+ }
+ return [];
 }
 async function githubRequest(url,headers,timeout=10000){
  let lastError;
@@ -140,7 +164,20 @@ export async function onRequestPost({request,env}){
   await recordProgress(env.DB,runId,"MODEL BENCHMARK","Running the same reasoning, code-review, and instruction-following tasks against the configured benchmark models.");
   const benchmarkIds=[...new Set([env.JARVIS_MASTER_MODEL||env.JARVIS_MODEL||DEFAULT_MODEL,"@cf/qwen/qwen3.8-27b","@cf/qwen/qwen2.5-coder-32b-instruct","@cf/meta/llama-3.3-70b-instruct-fp8-fast","@cf/mistralai/mistral-small-3.1-24b-instruct"])];
   const benchmarkTask="Complete all three short evaluation tasks. (1) Reasoning: A service says it is 99% accurate, but the test set contains only 10 examples. Explain what can and cannot be concluded. (2) Code review: identify the bug in this JavaScript: function total(xs){let n=0;for(let i=0;i<=xs.length;i++)n+=xs[i];return n;} (3) Instruction following: give exactly two bullet points, each under 12 words, explaining how to verify a software fix. Return JSON with keys reasoning, code_review, instruction_following.";
-  const benchmarkAnswers=await Promise.all(benchmarkIds.map(async model=>{try{return {model,answer:await call(env,model,[{role:"system",content:"You are taking a standardised short model evaluation. Follow the exact output schema. Do not claim external tool use."},{role:"user",content:benchmarkTask}],700)};}catch(error){return {model,error:clean(error?.message||error,220)};}}));
+  const benchmarkAnswers=[];let benchmarkCursor=0;
+  async function benchmarkLane(){while(true){
+   const model=benchmarkIds[benchmarkCursor++];if(!model)return;
+   await recordProgress(env.DB,runId,"BENCHMARK RUNNING · "+model,"Sending the same three-task evaluation to "+model+". The result will be recorded as soon as this model responds.");
+   try{
+    const answer=await call(env,model,[{role:"system",content:"You are taking a standardised short model evaluation. Follow the exact output schema. Do not claim external tool use."},{role:"user",content:benchmarkTask}],700);
+    benchmarkAnswers.push({model,answer});
+    await recordProgress(env.DB,runId,"BENCHMARK RESULT · "+model,"Model responded successfully. Response captured for independent scoring against the common evaluation tasks.");
+   }catch(error){
+    const message=clean(error?.message||error,220);benchmarkAnswers.push({model,error:message});
+    await recordProgress(env.DB,runId,"BENCHMARK FAILED · "+model,"Model evaluation failed: "+message);
+   }
+  }}
+  await Promise.all(Array.from({length:Math.min(2,benchmarkIds.length)},benchmarkLane));
   let benchmarkScores=[];
   try{
    const judge=await call(env,env.JARVIS_CRITIC_MODEL||"@cf/mistralai/mistral-small-3.1-24b-instruct",[{role:"system",content:"You are an independent benchmark judge. Score each model response on the same tasks for correctness, reasoning, code defect detection and instruction following. Do not reward verbosity. Return ONLY JSON {\"scores\":[{\"model\":\"exact model id\",\"score\":0-10,\"strengths\":[\"...\"],\"weaknesses\":[\"...\"]}]}."},{role:"user",content:"Same evaluation prompt was sent to every model:\\n"+benchmarkTask+"\\nMODEL RESPONSES:\\n"+JSON.stringify(benchmarkAnswers)}],1300);
