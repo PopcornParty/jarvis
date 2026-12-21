@@ -193,6 +193,25 @@ function renderAuto(){
  for(const item of autoLog){const row=document.createElement("div");row.className="auto-log-item";const title=document.createElement("b");title.textContent=item.title;const detail=document.createElement("p");detail.textContent=item.detail;const time=document.createElement("small");time.textContent=item.time;row.append(title,detail,time);if(item.url){const a=document.createElement("a");a.href=item.url;a.target="_blank";a.rel="noopener noreferrer";a.textContent="Open update PR #"+item.number;row.append(a)}log.append(row)}
 }
 function logAuto(title,detail,url="",number=""){autoLog.push({title,detail,url,number,time:new Date().toLocaleTimeString()});autoLog=autoLog.slice(-100);saveAutoState();renderAuto()}
+async function loadAutoUpdateHistory(){
+ const host=$("#autoUpdates");if(!host)return;
+ host.replaceChildren();const loading=document.createElement("p");loading.className="tool-help";loading.textContent="Loading merged JARVIS updates…";host.append(loading);
+ try{
+  const data=await api("/api/github/self-improve"),updates=data.updates||[];host.replaceChildren();
+  if(!updates.length){const empty=document.createElement("p");empty.className="tool-help";empty.textContent="No automatically merged JARVIS updates yet.";host.append(empty);return;}
+  for(const item of updates){
+   const row=document.createElement("div");row.className="auto-log-item";
+   const title=document.createElement("b");title.textContent="#"+item.number+" · "+item.title;
+   const summary=document.createElement("p");summary.textContent=item.summary||"Verified self-improvement update.";
+   const time=document.createElement("small");time.textContent="Merged "+new Date(item.merged_at).toLocaleString();
+   const link=document.createElement("a");link.href=item.url;link.target="_blank";link.rel="noopener noreferrer";link.textContent="View merged update";
+   row.append(title,summary,time,link);host.append(row);
+  }
+ }catch(error){host.replaceChildren();const p=document.createElement("p");p.className="tool-help";p.textContent="Update history unavailable: "+error.message;host.append(p);}
+}
+$("#refreshAutoUpdates")?.addEventListener("click",loadAutoUpdateHistory);
+document.querySelector('.nav-item[data-view="code"]')?.addEventListener("click",loadAutoUpdateHistory);
+
 function waitIfPaused(){return new Promise(resolve=>{const poll=()=>{if(!autoPaused||autoStopRequested){resolve();return}setTimeout(poll,500)};poll()})}
 function delay(ms){return new Promise(resolve=>setTimeout(resolve,ms))}
 async function runAutoImprovement(){
