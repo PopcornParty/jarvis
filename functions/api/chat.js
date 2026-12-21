@@ -6,7 +6,7 @@ import { getSession } from "../lib/security.js";
 import { runMultiAgent, shouldOrchestrate } from "../lib/agents.js";
 import { runCoreEngine } from "../lib/core-engine.js";
 const MAX_MESSAGES=40,MAX_CONTENT_LENGTH=30000,DEFAULT_MODEL="@cf/zai-org/glm-4.7-flash";
-function coreFallback(core,{providerAttempted=false,error=null}={}){
+export function coreFallback(core,{providerAttempted=false,error=null}={}){
  if(core.intent!=="unsupported")return core.reply;
  if(!providerAttempted)return core.reply;
  const message=String(error?.message||error||"");
