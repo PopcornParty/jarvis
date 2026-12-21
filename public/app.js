@@ -259,16 +259,44 @@ $("#submitCodeChange").addEventListener("click",async()=>{const repo=$("#repoSel
 // One-click full self-improvement: train specialists + master prompt, then update real GitHub code.
 const fullImproveButton=$("#runFullSelfImprove");
 if(fullImproveButton){
- const fullStatus=$("#fullImproveStatus"),fullLog=$("#fullImproveLog");let fullRunActive=false;
- function fullLogLine(title,detail,href){const row=document.createElement("div");row.className="auto-log-item";const heading=document.createElement("b");heading.textContent=title;const body=document.createElement("p");body.textContent=detail;row.append(heading,body);if(href){const a=document.createElement("a");a.href=href;a.target="_blank";a.rel="noopener noreferrer";a.textContent="Open GitHub update";row.append(a)}fullLog.append(row)}
+ const fullStatus=$("#fullImproveStatus"),fullLog=$("#fullImproveLog");let fullRunActive=false,fullRequestInFlight=false,fullSeenSequence=0,fullLatestStage="Waiting for JARVIS to report its current stage.",fullLastMessage="No progress has been recorded yet.",fullPollBusy=false;
+ function fullLogLine(title,detail,href){const row=document.createElement("div");row.className="auto-log-item";const heading=document.createElement("b");heading.textContent=title;const body=document.createElement("p");body.textContent=detail;row.append(heading,body);if(href){const a=document.createElement("a");a.href=href;a.target="_blank";a.rel="noopener noreferrer";a.textContent="Open GitHub update";row.append(a)}fullLog.append(row);while(fullLog.children.length>100)fullLog.firstChild.remove()}
+ async function refreshFullTraining(heartbeat=false){
+  if(fullPollBusy)return;fullPollBusy=true;
+  try{
+   const data=await api("/api/self-training"),run=data.latest_run;
+   for(const event of (data.events||[])){if(Number(event.sequence)>fullSeenSequence){fullSeenSequence=Number(event.sequence);fullLatestStage=event.stage;fullLastMessage=event.message;fullLogLine(event.stage,event.message);}}
+   if(run){
+    $("#fullImproveAgents").textContent=String(run.agents_trained||0)+" / "+String((run.agents_trained||0)+(run.agents_failed||0));
+    $("#fullImproveSources").textContent=String(run.sources_found||0);
+    if(run.prompt_version)$("#fullImproveVersion").textContent="v"+String(run.prompt_version);
+    if(run.status==="running"){
+     fullRunActive=true;fullImproveButton.disabled=true;$("#fullImproveOrb").classList.add("active");
+     fullStatus.textContent="SELF-TRAINING ACTIVE · "+fullLatestStage+" · Last server update "+new Date((data.events||[]).at(-1)?.created_at||run.created_at).toLocaleTimeString()+".";
+     if(heartbeat)fullLogLine("10-SECOND STATUS UPDATE","JARVIS is still processing the active run. Current phase: "+fullLatestStage+". Latest detailed server report: "+fullLastMessage+". The next report will appear when another phase completes or in 10 seconds.");
+    }else if(!fullRequestInFlight&&fullRunActive){
+     fullRunActive=false;fullImproveButton.disabled=false;$("#fullImproveOrb").classList.remove("active");
+     fullStatus.textContent=run.status==="completed"?"TRAINING RESTORED · "+(run.summary||"The saved training run completed."):"PREVIOUS RUN "+String(run.status||"ended").toUpperCase()+" · "+(run.summary||"The run is no longer active.");
+     if(run.status==="failed")fullLogLine("PREVIOUS RUN FAILED",run.summary||"The saved run failed.");
+    }else if(!fullRequestInFlight&&run.status!=="running"&&fullLog.childElementCount===0){
+     fullStatus.textContent="LATEST RUN · "+String(run.status||"unknown").toUpperCase()+" · "+(run.summary||"No saved summary.");
+    }
+   }
+  }catch(error){if(heartbeat)fullLogLine("STATUS CHECK","Could not refresh the saved run yet: "+error.message+". JARVIS will retry on the next 10-second check.");}
+  finally{fullPollBusy=false}
+ }
  fullImproveButton.addEventListener("click",async()=>{
-  if(fullRunActive)return;fullRunActive=true;fullImproveButton.disabled=true;fullLog.replaceChildren();
+  if(fullRunActive)return;fullRunActive=true;fullRequestInFlight=true;fullImproveButton.disabled=true;fullLog.replaceChildren();fullSeenSequence=0;
   $("#fullImproveOrb").classList.add("active");$("#fullImproveAgents").textContent="…";$("#fullImproveSources").textContent="…";$("#fullImproveVersion").textContent="…";$("#fullImproveCode").textContent="…";
-  const runId=crypto.randomUUID(),progressId=crypto.randomUUID();let progressTimer=null,progressBusy=false,seenSequence=0;
+  const runId=crypto.randomUUID(),progressId=crypto.randomUUID();let progressTimer=null,progressBusy=false,seenSequence=0,trainingPoll=null;
   try{
    fullStatus.textContent="PHASE 1/2 · Researching, training every enabled specialist and improving the Master prompt…";
    fullLogLine("SELF-TRAINING STARTED","JARVIS is auditing repository code, researching current guidance, training enabled specialist profiles, benchmarking models and independently reviewing its new Master prompt.");
+   await refreshFullTraining(false);
+   trainingPoll=setInterval(()=>refreshFullTraining(true),10000);
    const training=await api("/api/self-training",{method:"POST",body:JSON.stringify({runId})});
+   if(trainingPoll){clearInterval(trainingPoll);trainingPoll=null;}
+   await refreshFullTraining(false);
    $("#fullImproveAgents").textContent=String(training.agents_trained)+" / "+String(training.agents_trained+training.agents_failed);
    $("#fullImproveSources").textContent=String(training.sources_found);
    $("#fullImproveVersion").textContent="v"+String(training.version);
@@ -291,9 +319,17 @@ if(fullImproveButton){
     if(found){merged=true;$("#fullImproveCode").textContent="MERGED";fullStatus.textContent="SUCCESS · Training completed and GitHub update #"+code.number+" was merged after CI.";fullLogLine("SUCCESS","JARVIS trained its specialists, improved its Master prompt and merged its tested code update.",found.url);break;}
    }
    if(!merged){$("#fullImproveCode").textContent="CI PENDING";fullStatus.textContent="TRAINING COMPLETE · Code update #"+code.number+" is still awaiting CI/merge. The page has not reported SUCCESS prematurely.";fullLogLine("AWAITING CI","The update remains queued. Check the GitHub PR for the latest workflow status.",code.pull_request);}
-  }catch(error){fullStatus.textContent="FAILED · "+error.message;fullLogLine("FAILED",error.message);if($("#fullImproveCode").textContent==="—")$("#fullImproveCode").textContent="FAILED";}
-  finally{if(progressTimer)clearInterval(progressTimer);fullRunActive=false;fullImproveButton.disabled=false;$("#fullImproveOrb").classList.remove("active");}
+  }catch(error){
+   if(String(error.message).includes("HTTP 409")){
+    fullStatus.textContent="CONNECTED TO EXISTING RUN · Restoring its saved activity instead of starting a duplicate.";
+    fullLogLine("EXISTING RUN FOUND","JARVIS already has an active training run. Its saved progress is being restored below.");
+    await refreshFullTraining(false);
+   }else{fullStatus.textContent="FAILED · "+error.message;fullLogLine("FAILED",error.message);if($("#fullImproveCode").textContent==="—")$("#fullImproveCode").textContent="FAILED";}
+  }
+  finally{if(progressTimer)clearInterval(progressTimer);if(trainingPoll)clearInterval(trainingPoll);fullRequestInFlight=false;if(!fullRunActive){fullImproveButton.disabled=false;$("#fullImproveOrb").classList.remove("active");}}
  });
+ refreshFullTraining(false);
+ setInterval(()=>refreshFullTraining(true),10000);
 }
 
 function clock(){$("#clock").textContent=new Intl.DateTimeFormat(undefined,{hour:"2-digit",minute:"2-digit",second:"2-digit",hour12:false}).format(new Date())}clock();setInterval(clock,1000);
