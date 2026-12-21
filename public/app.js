@@ -359,7 +359,7 @@ if(evidenceCycleButton){
   try{
    const result=await api("/api/improvement-cycle",{method:"POST",body:JSON.stringify({})});
    const m=result.metrics||{},d=result.decision||{};
-   const summary="Benchmark "+m.benchmarkPassed+"/"+m.benchmarkCases+" passed · feedback "+m.helpfulCount+" helpful / "+m.needsWorkCount+" needs work · "+(d.promotion||"blocked");
+   const learned=(result.skillLearning||[]).map(x=>x.skill+": "+x.helpful_count+" helpful / "+x.needs_work_count+" needs work").join("; ");const summary="Benchmark "+m.benchmarkPassed+"/"+m.benchmarkCases+" passed · feedback "+m.helpfulCount+" helpful / "+m.needsWorkCount+" needs work · "+(d.promotion||"blocked")+(learned?" · skill evidence: "+learned:"");
    logAuto("EVIDENCE CYCLE COMPLETE",summary+" · "+(result.rolesUsed||[]).length+" specialist review roles assigned. No code was generated.");
    if(status)status.textContent=summary+". "+(result.message||"Evidence recorded in D1.");
    const log=$("#autoLog");if(log)renderAuto();
