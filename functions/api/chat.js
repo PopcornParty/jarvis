@@ -96,8 +96,8 @@ export async function onRequestPost({request,env}) {
   const configuredModel=getModelProvider(env),modelAI=configuredModel.AI,modelProvider=configuredModel.provider;
   const modelEnv={...env,AI:modelAI};
   const latestUserText=messages.filter(item=>item.role==="user").at(-1)?.content||"";
-  const wantsImage=/\\b(?:generate|create|draw|make)\\b[\\s\\S]{0,100}\\b(?:image|picture|photo|illustration|artwork)\\b/i.test(latestUserText);
-  const wantsVideo=/\\b(?:generate|create|make|animate)\\b[\\s\\S]{0,100}\\b(?:video|clip|movie)\\b/i.test(latestUserText);
+    const wantsImage=/(?:generate|create|draw|make).{0,100}(?:image|picture|photo|illustration|artwork)/i.test(latestUserText);
+  const wantsVideo=/(?:generate|create|make|animate).{0,100}(?:video|clip|movie)/i.test(latestUserText);
   const mediaAI=env.AI&&typeof env.AI.run==="function"?env.AI:null;
   if(wantsImage){
    if(!mediaAI)return Response.json({reply:"Image generation needs the Cloudflare AI binding to be available. Please try again when it is connected.",assistant:"JARVIS",version:"1.0.0"},{status:503,headers});
@@ -111,7 +111,7 @@ export async function onRequestPost({request,env}) {
    if(!mediaAI)return Response.json({error:"The Cloudflare AI binding is unavailable."},{status:503,headers});
    const generated=await mediaAI.run(env.JARVIS_VIDEO_MODEL,{prompt:latestUserText,duration:5,aspect_ratio:"16:9"});
    const videoUrl=generated?.result?.video||generated?.video;
-   if(typeof videoUrl!=="string"||!/^https:\\/\\//i.test(videoUrl))throw Error("The video model did not return a valid video URL.");
+   if(typeof videoUrl!=="string"||!videoUrl.startsWith("https://"))throw Error("The video model did not return a valid video URL.");
    return Response.json({reply:"The video is ready.",videoUrl,assistant:"JARVIS",version:"1.0.0",mediaType:"video"},{status:200,headers});
   }
   // Independent core fallback is used only when no language model is configured.
