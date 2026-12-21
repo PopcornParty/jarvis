@@ -20,7 +20,7 @@ function modelFor(env,role){
  const defaults={architect:"@cf/meta/llama-3.3-70b-instruct-fp8-fast","domain-expert":"@cf/meta/llama-3.3-70b-instruct-fp8-fast","user-advocate":"@cf/meta/llama-3.3-70b-instruct-fp8-fast","implementation-specialist":"@cf/qwen/qwen2.5-coder-32b-instruct","performance-engineer":"@cf/qwen/qwen2.5-coder-32b-instruct","data-engineer":"@cf/qwen/qwen2.5-coder-32b-instruct","api-integrator":"@cf/qwen/qwen2.5-coder-32b-instruct","research-analyst":"@cf/meta/llama-3.3-70b-instruct-fp8-fast","documentation-writer":"@cf/meta/llama-3.3-70b-instruct-fp8-fast",critic:"@cf/mistralai/mistral-small-3.1-24b-instruct","security-reviewer":"@cf/mistralai/mistral-small-3.1-24b-instruct","test-engineer":"@cf/mistralai/mistral-small-3.1-24b-instruct","fact-checker":"@cf/mistralai/mistral-small-3.1-24b-instruct","accessibility-reviewer":"@cf/mistralai/mistral-small-3.1-24b-instruct","devops-engineer":"@cf/mistralai/mistral-small-3.1-24b-instruct"};
  return (keys[role]&&env[keys[role]])||defaults[role]||env.JARVIS_WORKER_MODEL||env.JARVIS_MODEL||DEFAULT_MODEL;
 }
-async function call(env,model,messages,max_tokens=1100){
+export async function call(env,model,messages,max_tokens=1100){
  let lastError;
  for(let attempt=1;attempt<=3;attempt++){
   try{
