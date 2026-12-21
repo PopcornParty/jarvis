@@ -1,5 +1,5 @@
 import {getSession,json} from "../lib/security.js";
-import {getModelProvider} from "../lib/model-provider.js";
+import {getModelProvider,hasExternalModel} from "../lib/model-provider.js";
 import {AGENT_ROLES,normaliseEnabledRoles,AGENT_ROLE_GUIDANCE} from "../lib/agents.js";
 import {retrieveKnowledge} from "../lib/knowledge.js";
 import {PRINCIPAL_CONSTITUTION} from "../lib/principal.js";
@@ -17,6 +17,7 @@ async function recordProgress(db,runId,stage,message){
 function textOf(r){for(const v of [r?.response,r?.choices?.[0]?.message?.content,r?.choices?.[0]?.text,r?.output_text,r?.result?.response])if(typeof v==="string"&&v.trim())return v.trim();return "";}
 function parseObject(raw){const s=String(raw||"").replace(/^```(?:json)?\s*/i,"").replace(/\s*```$/,"");const a=s.indexOf("{"),b=s.lastIndexOf("}");if(a<0||b<=a)return null;try{return JSON.parse(s.slice(a,b+1));}catch{return null;}}
 function modelFor(env,role){
+ if(hasExternalModel(env))return env.JARVIS_OPENAI_MODEL.trim();
  const keys={"architect":"JARVIS_ARCHITECT_MODEL","domain-expert":"JARVIS_EXPERT_MODEL","implementation-specialist":"JARVIS_CODER_MODEL","research-analyst":"JARVIS_RESEARCH_MODEL","critic":"JARVIS_CRITIC_MODEL","security-reviewer":"JARVIS_SECURITY_MODEL","test-engineer":"JARVIS_TEST_MODEL","user-advocate":"JARVIS_EXPERT_MODEL","fact-checker":"JARVIS_CRITIC_MODEL","performance-engineer":"JARVIS_CODER_MODEL","accessibility-reviewer":"JARVIS_EXPERT_MODEL","data-engineer":"JARVIS_CODER_MODEL","api-integrator":"JARVIS_CODER_MODEL","documentation-writer":"JARVIS_RESEARCH_MODEL","devops-engineer":"JARVIS_SECURITY_MODEL"};
  const defaults={architect:"@cf/meta/llama-3.3-70b-instruct-fp8-fast","domain-expert":"@cf/meta/llama-3.3-70b-instruct-fp8-fast","user-advocate":"@cf/meta/llama-3.3-70b-instruct-fp8-fast","implementation-specialist":"@cf/qwen/qwen2.5-coder-32b-instruct","performance-engineer":"@cf/qwen/qwen2.5-coder-32b-instruct","data-engineer":"@cf/qwen/qwen2.5-coder-32b-instruct","api-integrator":"@cf/qwen/qwen2.5-coder-32b-instruct","research-analyst":"@cf/meta/llama-3.3-70b-instruct-fp8-fast","documentation-writer":"@cf/meta/llama-3.3-70b-instruct-fp8-fast",critic:"@cf/mistralai/mistral-small-3.1-24b-instruct","security-reviewer":"@cf/mistralai/mistral-small-3.1-24b-instruct","test-engineer":"@cf/mistralai/mistral-small-3.1-24b-instruct","fact-checker":"@cf/mistralai/mistral-small-3.1-24b-instruct","accessibility-reviewer":"@cf/mistralai/mistral-small-3.1-24b-instruct","devops-engineer":"@cf/mistralai/mistral-small-3.1-24b-instruct"};
  return (keys[role]&&env[keys[role]])||defaults[role]||env.JARVIS_WORKER_MODEL||env.JARVIS_MODEL||DEFAULT_MODEL;
@@ -43,12 +44,13 @@ export async function call(env,model,messages,max_tokens=1100){
 }
 async function callWithFallback(env,models,messages,maxTokens,onFallback=async()=>{}){
  let lastError;
- for(let i=0;i<models.length;i++){
-  try{return {model:models[i],response:await call(env,models[i],messages,maxTokens)};}
+ const selectedModels=hasExternalModel(env)?[env.JARVIS_OPENAI_MODEL.trim()]:models;
+ for(let i=0;i<selectedModels.length;i++){
+  try{return {model:models[i],response:await call(env,selectedModels[i],messages,maxTokens)};}
   catch(error){
    lastError=error;
    if(error?.code==="AI_QUOTA_EXHAUSTED"||/4006|daily free allocation|neurons/i.test(String(error?.message||error)))throw error;
-   if(i<models.length-1)await onFallback(models[i],models[i+1],error);
+   if(i<selectedModels.length-1)await onFallback(selectedModels[i],selectedModels[i+1],error);
   }
  }
  throw lastError||Error("No available model could complete the request.");
@@ -190,7 +192,7 @@ export async function onRequestPost({request,env}){
   await recordProgress(env.DB,runId,"SPECIALISTS COMPLETE",outcomes.filter(x=>x.status==="trained").length+" specialists trained; "+outcomes.filter(x=>x.status==="failed").length+" failed. Preparing the model benchmark.");
   const reports=outcomes.map(x=>"ROLE "+x.role+" | "+x.status+" | model "+x.model+" | score "+(x.score??"unscored")+"\n"+(x.findings||[]).join("\n")+(x.error||"")).join("\n\n");
   await recordProgress(env.DB,runId,"MODEL BENCHMARK","Running the same reasoning, code-review, and instruction-following tasks against the configured benchmark models.");
-  const benchmarkIds=[...new Set([env.JARVIS_MASTER_MODEL||env.JARVIS_MODEL||DEFAULT_MODEL,"@cf/qwen/qwen3.8-27b","@cf/qwen/qwen2.5-coder-32b-instruct","@cf/meta/llama-3.3-70b-instruct-fp8-fast","@cf/mistralai/mistral-small-3.1-24b-instruct"])];
+  const benchmarkIds=hasExternalModel(env)?[env.JARVIS_OPENAI_MODEL.trim()]:[...new Set([env.JARVIS_MASTER_MODEL||env.JARVIS_MODEL||DEFAULT_MODEL,"@cf/qwen/qwen3.8-27b","@cf/qwen/qwen2.5-coder-32b-instruct","@cf/meta/llama-3.3-70b-instruct-fp8-fast","@cf/mistralai/mistral-small-3.1-24b-instruct"])];
   const benchmarkTask="Complete all three short evaluation tasks. (1) Reasoning: A service says it is 99% accurate, but the test set contains only 10 examples. Explain what can and cannot be concluded. (2) Code review: identify the bug in this JavaScript: function total(xs){let n=0;for(let i=0;i<=xs.length;i++)n+=xs[i];return n;} (3) Instruction following: give exactly two bullet points, each under 12 words, explaining how to verify a software fix. Return JSON with keys reasoning, code_review, instruction_following.";
   const benchmarkAnswers=[];
   for(const model of benchmarkIds){
