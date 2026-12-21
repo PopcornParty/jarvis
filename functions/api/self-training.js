@@ -31,12 +31,18 @@ async function githubRequest(url,headers,timeout=10000){
   try{
    const response=await fetch(url,{headers,signal:AbortSignal.timeout(timeout)});
    if(response.ok)return response;
-   const detail=(await response.text()).replace(/\\s+/g," ").slice(0,180);
-   if(![429,500,502,503,504].includes(response.status))throw Error("GitHub API returned HTTP "+response.status+(detail?": "+detail:""));
+   const detail=(await response.text()).replace(/\s+/g," ").slice(0,180);
+   if(![429,500,502,503,504].includes(response.status)){
+    const message=response.status===401
+     ?"GitHub rejected the saved access token (401 Bad credentials). Sign out of JARVIS and reconnect the authorised PopcornParty GitHub account."
+     :"GitHub API returned HTTP "+response.status+(detail?": "+detail:"");
+    const error=Error(message);error.retryable=false;throw error;
+   }
    lastError=Error("GitHub API temporarily unavailable (HTTP "+response.status+")");
-  }catch(error){lastError=error;if(attempt===2)break;}
+  }catch(error){lastError=error;if(error?.retryable===false||attempt===2)break;}
   if(attempt<2)await new Promise(resolve=>setTimeout(resolve,400*(attempt+1)));
  }
+ if(lastError?.retryable===false)throw lastError;
  throw Error("GitHub API request failed after 3 attempts: "+(lastError?.message||"unknown network error"));
 }
 async function readRepoContext(token){
