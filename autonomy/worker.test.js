@@ -11,7 +11,7 @@ test("scheduled cycle records benchmark and feedback evidence without code chang
  const {db,inserts}=mockDb();
  const result=await runScheduledCycle({DB:db},1700000000000);
  assert.equal(result.processed,1);
- assert.equal(result.results[0].benchmarkCases,8);
+ assert.equal(result.results[0].benchmarkCases,8);assert.equal(result.results[0].benchmarkPassed,8,"all fixed core benchmark cases should pass");
  assert.equal(result.results[0].rolesAssigned,15);
  assert.equal(inserts.length,2);assert.equal(inserts[0][0],"skill");assert.match(inserts[0][6],/Needs-work ratings are higher/);
  const runInsert=inserts.find(x=>x.length===7);const metrics=JSON.parse(runInsert[4]),decision=JSON.parse(runInsert[5]);
