@@ -7,6 +7,8 @@ on:
   push:
     branches: [main]
     paths:
+      - "functions/lib/improvement-cycle.js"
+      - "functions/lib/improvement-cycle.test.js"
       - "functions/lib/core-engine.js"
       - "functions/lib/core-engine.test.js"
       - "functions/api/chat.js"
@@ -37,6 +39,6 @@ jobs:
         with:
           node-version: 20
       - name: Validate core syntax
-        run: node --check functions/lib/core-engine.js && node --check functions/lib/core-engine.test.js && node --check functions/api/chat.js
+        run: node --check functions/lib/improvement-cycle.js && node --check functions/lib/improvement-cycle.test.js && node --check functions/lib/core-engine.js && node --check functions/lib/core-engine.test.js && node --check functions/api/chat.js
       - name: Run independent core tests
-        run: node --test functions/lib/core-engine.test.js
+        run: node --test functions/lib/core-engine.test.js functions/lib/improvement-cycle.test.js
