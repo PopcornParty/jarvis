@@ -1,13 +1,11 @@
 import { getSession, json } from "../../lib/security.js";
 
 const GH="https://api.github.com";
-const MAX_FILES=3, MAX_FILE_CHARS=120000;
-const BLOCKED=/^(functions\/api\/(auth|github|security)|functions\/lib\/security\.js|migrations\/|\.github\/|package\.json|package-lock\.json|wrangler\.toml|\.dev\.vars|public\/(app\.js|index\.html)$)/i;
+const MAX_FILES=5, MAX_FILE_CHARS=120000;
+const BLOCKED=/^(functions\/api\/(auth|github|security)(\/|$)|functions\/lib\/security\.js$|migrations\/|\.github\/|package(?:-lock)?\.json$|wrangler\.toml$|\.dev\.vars$|\.env|secrets?\/)/i;
 function allowedPath(path){
- return typeof path==="string" && path.length<=240 && !path.startsWith("/") &&
-  !path.split("/").includes("..") && !BLOCKED.test(path) &&
-  (/^public\/.*\.(js|css|html)$/.test(path) ||
-   /^functions\/lib\/(agents|knowledge|principal)\.js$/.test(path));
+ if(typeof path!=="string"||path.length>240||path.startsWith("/")||path.split("/").includes("..")||BLOCKED.test(path))return false;
+ return /^public\/[a-zA-Z0-9_./-]+\.(js|css|html)$/.test(path)||/^functions\/(api|lib)\/[a-zA-Z0-9_./-]+\.js$/.test(path);
 }
 function parseChanges(raw){
  if(typeof raw!=="string")return null;
@@ -31,8 +29,8 @@ async function gh(token,path,method="GET",body){
  if(!r.ok)throw Error(d.message||`GitHub request failed (${r.status})`);
  return d;
 }
-async function model(env,messages,max_tokens){
- const result=await env.AI.run(env.JARVIS_CODER_MODEL||env.JARVIS_MASTER_MODEL||env.JARVIS_MODEL||"@cf/zai-org/glm-4.7-flash",{messages,max_tokens,temperature:0.1,stream:false});
+async function model(env,messages,max_tokens,modelId){
+ const result=await env.AI.run(modelId||env.JARVIS_CODER_MODEL||"@cf/qwen/qwen2.5-coder-32b-instruct",{messages,max_tokens,temperature:0.1,stream:false});
  const text=result?.response||result?.choices?.[0]?.message?.content||"";
  if(typeof text!=="string"||!text.trim())throw Error("The code model returned no usable result.");
  return text.trim();
