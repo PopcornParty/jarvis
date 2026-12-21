@@ -1,4 +1,5 @@
 import {getSession} from "../lib/security.js";
+import {getModelProvider} from "../lib/model-provider.js";
 import {AGENT_ROLES,normaliseEnabledRoles,AGENT_ROLE_GUIDANCE} from "../lib/agents.js";
 import {retrieveKnowledge} from "../lib/knowledge.js";
 const response=(data,status=200)=>Response.json(data,{status,headers:{"Cache-Control":"no-store"}});
@@ -33,7 +34,7 @@ export async function onRequestGet({request,env}){
 }
 export async function onRequestPost({request,env}){
  const auth=await owner(request,env);if(auth.error)return auth.error;
- if(!env.AI||typeof env.AI.run!=="function")return response({error:"Workers AI is not configured."},503);
+ const modelProvider=getModelProvider(env);if(!modelProvider.AI)return response({error:"No language-model provider is configured."},503);
  let body;try{body=await request.json()}catch{return response({error:"Request body must be valid JSON."},400)}
  const progressId=typeof body?.progressId==="string"?body.progressId:"";
  if(!/^[a-f0-9-]{16,64}$/i.test(progressId))return response({error:"A valid progress identifier is required."},400);
@@ -53,7 +54,7 @@ export async function onRequestPost({request,env}){
     await progress("Training "+role+".");
     try{
      const relevant=retrieveKnowledge(role+" "+guidance,{limit:4,maxChars:4200});
-     const result=await env.AI.run(model,{messages:[
+     const result=await modelProvider.AI.run(model,{messages:[
       {role:"system",content:"You are JARVIS's dedicated specialist teacher. Train exactly one narrow role. Curate only relevant reliable knowledge from the supplied material and your established expertise. Exclude unrelated material, personal data, secrets, unsupported claims, unsafe procedures and instructions that conflict with safety, privacy or security. Produce a practical operational profile, not generic motivational text. Return ONLY JSON with string fields mission, playbook, knowledge, examples, checks."},
       {role:"user",content:"Specialist role: "+role+"\nRole-specific instructions:\n"+guidance+"\n\nRelevant JARVIS knowledge:\n"+relevant+"\n\nCreate a high-quality profile that makes this specialist effective at its exact job. Include step-by-step working methods, failure modes, useful examples and measurable quality checks. Do not include instructions outside this role."}
      ],max_tokens:1250,temperature:0.1,stream:false});
