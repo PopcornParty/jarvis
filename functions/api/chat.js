@@ -95,6 +95,24 @@ export async function onRequestPost({request,env}) {
   // Prefer a separately configured OpenAI-compatible provider; otherwise use Workers AI.
   const configuredModel=getModelProvider(env),modelAI=configuredModel.AI,modelProvider=configuredModel.provider;
   const modelEnv={...env,AI:modelAI};
+  const latestUserText=messages.filter(item=>item.role==="user").at(-1)?.content||"";
+  const wantsImage=/\\b(?:generate|create|draw|make)\\b[\\s\\S]{0,100}\\b(?:image|picture|photo|illustration|artwork)\\b/i.test(latestUserText);
+  const wantsVideo=/\\b(?:generate|create|make|animate)\\b[\\s\\S]{0,100}\\b(?:video|clip|movie)\\b/i.test(latestUserText);
+  if(wantsImage){
+   if(!modelAI)return Response.json({reply:"Image generation needs the language-model service to be connected. Please try again when it is available.",assistant:"JARVIS",version:"1.0.0"},{status:503,headers});
+   const generated=await modelAI.run("@cf/black-forest-labs/flux-1-schnell",{prompt:latestUserText});
+   const encoded=generated?.image||generated?.result?.image;
+   if(typeof encoded!=="string"||!encoded)throw Error("The image model returned no image.");
+   return Response.json({reply:"Here’s the image.",imageData:"data:image/jpeg;base64,"+encoded,assistant:"JARVIS",version:"1.0.0",mediaType:"image"},{status:200,headers});
+  }
+  if(wantsVideo){
+   if(!env.JARVIS_VIDEO_MODEL)return Response.json({reply:"I can create images now. Video generation is not enabled on this JARVIS deployment yet because the available video models are third-party and may incur charges. I haven’t started a paid generation.",assistant:"JARVIS",version:"1.0.0",mediaType:"video-unavailable"},{status:200,headers});
+   if(!modelAI)return Response.json({error:"The language-model service is unavailable."},{status:503,headers});
+   const generated=await modelAI.run(env.JARVIS_VIDEO_MODEL,{prompt:latestUserText,duration:5,aspect_ratio:"16:9"});
+   const videoUrl=generated?.result?.video||generated?.video;
+   if(typeof videoUrl!=="string"||!/^https:\\/\\//i.test(videoUrl))throw Error("The video model did not return a valid video URL.");
+   return Response.json({reply:"The video is ready.",videoUrl,assistant:"JARVIS",version:"1.0.0",mediaType:"video"},{status:200,headers});
+  }
   // Independent core fallback is used only when no language model is configured.
   if(!modelAI){
    const core=runCoreEngine(messages.filter(item=>item.role==="user").at(-1)?.content||"",{history:messages});
