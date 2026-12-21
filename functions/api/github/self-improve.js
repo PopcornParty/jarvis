@@ -84,6 +84,7 @@ export async function runRecursiveAgents({parents,modelCall,repoMap="",codeConte
    if(registry.length+candidates.length>=limit)break;
    const role=String(raw.role||"task-specialist").toLowerCase().replace(/[^a-z0-9 -]/g,"").trim().replace(/\s+/g,"-").slice(0,48)||"task-specialist";
    const task=String(raw.task||"").trim().slice(0,1000);
+   const guidance=String(raw.guidance||("You are a task-specific "+role+" agent. "+task+" Provide evidence, assumptions and measurable acceptance checks.")).trim().slice(0,900);
    if(task.length<12||guidance.length<12)continue;
    const signature=(role+"|"+task).toLowerCase().replace(/\s+/g," ");
    if(seen.has(signature))continue;
