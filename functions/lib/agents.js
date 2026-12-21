@@ -65,7 +65,7 @@ export async function runMultiAgent(env,messages,lessons=[],options={}){
    a.status="running";await emit("agent-start",a.role+" started"+(a.parent?" (delegated by "+a.parent+")":"")+".");
    try{
     const prompt=["You are a task-specific JARVIS specialist agent. You are a real model invocation assigned one bounded task.",sharedSystem,item.guidance||roleGuidance[item.role]||("Act as a specialist in "+item.role+"."),"Complete only your assignment. Be rigorous and honest. Do not claim browsing, testing, execution or file changes unless actually performed. Identify evidence, assumptions and unresolved risks.",prefs.length?"Relevant owner preference context:\n"+prefs.join("\n"):""].join("\n\n");
-    const output=await timed(ask(env,modelFor(env,item.role),[{role:"system",content:prompt},{role:"user",content:"Overall goal:\n"+plan.goal+"\nYour assignment:\n"+item.task+"\nSuccess criteria:\n"+item.success+"\nContext:\n"+context}],1200));
+    const output=await timed(ask(env,modelFor(env,item.role),[{role:"system",content:prompt},{role:"user",content:"Overall goal:\n"+plan.goal+"\nYour assignment:\n"+item.task+"\nSuccess criteria:\n"+item.success+"\nParent agent findings:\n"+(item.parent_result||"No parent result supplied.")+"\nContext:\n"+context}],1200));
     a.status="completed";completed++;results.push({...item,output});await emit("agent-complete",a.role+" completed its assigned task.");
    }catch(e){a.status="failed";failed++;results.push({...item,output:"",error:clip(e?.message||e,220)});await emit("agent-failed",a.role+" failed: "+clip(e?.message||e,160));}
   }}
@@ -93,7 +93,7 @@ export async function runMultiAgent(env,messages,lessons=[],options={}){
      if(!task||!guidance||!role){await emit("delegation-skipped","Rejected incomplete child proposal from "+parent.role+" (task="+Boolean(task)+", guidance="+Boolean(guidance)+", role="+Boolean(role)+").");continue;}
      const id=clip(t.id||("child-"+(agents.length+candidates.length+1)),40).replace(/[^a-z0-9_-]/gi,"")||("child-"+(agents.length+candidates.length+1));
      if(agents.some(x=>x.id===id)||agents.some(x=>x.parent===parent.id&&x.role===role)){await emit("delegation-skipped","Rejected duplicate child-agent proposal from "+parent.role+".");continue;}
-     const child={id,role,guidance,task,success:clip(t.success,300),depth:parent.depth+1,parent:parent.id};
+     const child={id,role,guidance,task,success:clip(t.success,300),parent_result:clip(parent.output,5000),depth:parent.depth+1,parent:parent.id};
      candidates.push(child);agents.push({id,role,parent:parent.id,depth:child.depth,status:"queued",task});
      await emit("agent-created","Created child agent "+role+" from "+parent.role+".");
     }
