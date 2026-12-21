@@ -85,13 +85,13 @@ export async function runMultiAgent(env,messages,lessons=[],options={}){
      {role:"system",content:"You are JARVIS's delegation supervisor. From this specialist's result, decide whether a genuinely independent unresolved subtask should be delegated. Return zero to two child agents. No duplicate work, no agent inflation. Each child must be useful, bounded and measurable. Use task-specific role names and precise guidance. Return ONLY JSON {\"tasks\":[{\"id\":\"...\",\"role\":\"...\",\"guidance\":\"...\",\"task\":\"...\",\"success\":\"...\"}]}."},
      {role:"user",content:"Goal: "+plan.goal+"\nParent agent: "+parent.role+"\nParent result:\n"+parent.output+"\nExisting team:\n"+agents.map(x=>x.role+" ("+x.status+")").join(", ")}
     ],650,0.1);
-    const parsed=parseJson(raw);if(!Array.isArray(parsed?.tasks))continue;
+    const parsed=parseJson(raw);await emit("delegation-result","Delegation supervisor returned "+(Array.isArray(parsed?.tasks)?parsed.tasks.length:"an invalid")+" proposed child tasks for "+parent.role+".");if(!Array.isArray(parsed?.tasks))continue;
     for(const t of parsed.tasks.slice(0,2)){
      if(agents.length>=MAX_AGENTS)break;
      const task=clip(t.task,1200).trim(),guidance=clip(t.guidance,1000).trim(),role=clip(t.role,48).toLowerCase().replace(/[^a-z0-9 -]/g,"").trim().replace(/\s+/g,"-");
-     if(!task||!guidance||!role)continue;
+     if(!task||!guidance||!role){await emit("delegation-skipped","Rejected an incomplete child-agent proposal from "+parent.role+".");continue;}
      const id=clip(t.id||("child-"+(agents.length+candidates.length+1)),40).replace(/[^a-z0-9_-]/gi,"")||("child-"+(agents.length+candidates.length+1));
-     if(agents.some(x=>x.id===id)||agents.some(x=>x.parent===parent.id&&x.role===role))continue;
+     if(agents.some(x=>x.id===id)||agents.some(x=>x.parent===parent.id&&x.role===role)){await emit("delegation-skipped","Rejected duplicate child-agent proposal from "+parent.role+".");continue;}
      const child={id,role,guidance,task,success:clip(t.success,300),depth:parent.depth+1,parent:parent.id};
      candidates.push(child);agents.push({id,role,parent:parent.id,depth:child.depth,status:"queued",task});
      await emit("agent-created","Created child agent "+role+" from "+parent.role+".");
