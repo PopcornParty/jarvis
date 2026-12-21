@@ -41,6 +41,14 @@ function makePlan(goal){
   "Fix anything that fails, then record what worked and what should improve."
  ];
 }
+function evaluateNaturalCalculation(text){
+ const value=String(text||"").trim().replace(/,/g,"");
+ let match=value.match(/(?:what is|calculate|work out)?\\s*(-?\\d+(?:\\.\\d+)?)\\s*%\\s*(?:of)\\s*(-?\\d+(?:\\.\\d+)?)/i);
+ if(match)return {expression:match[0].trim(),result:Number(match[1])*Number(match[2])/100,kind:"percentage"};
+ match=value.match(/(?:what is|calculate|work out)?\\s*(?:the )?(?:square root of|sqrt\\s*\\(?)(-?\\d+(?:\\.\\d+)?)(?:\\)?)\\??$/i);
+ if(match){const n=Number(match[1]);if(n<0)throw Error("A real square root cannot be calculated for a negative number.");return {expression:"√"+n,result:Math.sqrt(n),kind:"square-root"};}
+ return null;
+}
 export function runCoreEngine(message){
  const text=String(message||"").trim();
  if(!text)return {reply:"Send me a message and I'll help with the capabilities available in my independent core.",intent:"empty",confidence:1};
@@ -48,7 +56,7 @@ export function runCoreEngine(message){
   return {reply:"Hello! I'm JARVIS. My independent core is online. I can handle basic calculations, structured task planning and core system checks without an external AI model.",intent:"greeting",confidence:1};
  if(/\b(what can you do|your capabilities|help me|help menu)\b/i.test(text))
   return {reply:"My independent core currently supports:\n• Arithmetic with brackets and standard operators.\n• Structured five-step task plans.\n• Basic intent detection and input validation.\n• Persistent knowledge and saved lessons through JARVIS's existing database.\n\nOpen-ended conversation, live research and advanced code generation still require a language model. I won't pretend otherwise.",intent:"capabilities",confidence:1};
- const expression=extractExpression(text);
+ const natural=evaluateNaturalCalculation(text);\n if(natural){if(!Number.isFinite(natural.result))return {reply:"The result is outside the supported range.",intent:"calculation",confidence:0.9};return {reply:natural.expression+" = "+Number(natural.result.toPrecision(12)),intent:natural.kind,confidence:0.99};}\n const expression=extractExpression(text);
  if(expression){try{return {reply:expression+" = "+evaluateExpression(expression),intent:"calculation",confidence:0.99};}catch(error){return {reply:"I recognised a calculation, but couldn't safely evaluate it: "+error.message,intent:"calculation",confidence:0.9};}}
  if(/\b(plan|break down|steps to|how do i|how can i)\b/i.test(text)){
   const steps=makePlan(text);
