@@ -116,4 +116,56 @@
  }
  trainingButton?.addEventListener("click",startSpecialistTraining);
  window.addEventListener("jarvis:show-train",refreshSpecialistTraining);
+ 
+ const selfTrainButton=$("#startSelfTraining"),selfTrainStatus=$("#selfTrainingStatus");
+ let selfTrainBusy=false;
+ function addLogCard(parent,title,body,meta){
+  const card=document.createElement("article");card.className="result-card";
+  const h=document.createElement("b");h.textContent=title;
+  const p=document.createElement("p");p.textContent=body||"";
+  const small=document.createElement("small");small.textContent=meta||"";
+  card.append(h,p,small);parent.append(card);
+ }
+ async function loadSelfTraining(){
+  const summary=$("#selfTrainingSummary"),logs=$("#selfTrainingLogs"),team=$("#selfTrainingAgents");
+  if(!summary||!logs||!team)return;
+  try{
+   const data=await api("/api/self-training");
+   $("#selfTrainVersion").textContent=data.profile?.version||0;
+   $("#selfTrainAgents").textContent=data.totals?.agents_trained||0;
+   $("#selfTrainRuns").textContent=data.totals?.runs||0;
+   $("#selfTrainSources").textContent=data.totals?.sources_found||0;
+   $("#selfTrainUpdated").textContent=data.profile?.updated_at?("Last updated "+new Date(data.profile.updated_at).toLocaleString()):"No master prompt update yet.";
+   summary.replaceChildren();
+   if(data.profile){
+    addLogCard(summary,"MASTER PROMPT v"+data.profile.version,data.profile.prompt_text,"Persistent prompt used by future Master AI conversations.");
+    if(data.profile.strengths.length)addLogCard(summary,"IDENTIFIED STRENGTHS",data.profile.strengths.join(" · "),"");
+    if(data.profile.weaknesses.length)addLogCard(summary,"KNOWN WEAKNESSES",data.profile.weaknesses.join(" · "),"");
+   }else summary.textContent="No learned master prompt yet.";
+   team.replaceChildren();
+   for(const item of (data.specialists||[]))addLogCard(team,item.role,"Version "+item.version+" · "+item.status+" · "+item.successful_runs+" independently evaluated successful runs","Updated "+new Date(item.updated_at).toLocaleString());
+   if(!(data.specialists||[]).length)team.textContent="No saved specialist profiles.";
+   logs.replaceChildren();
+   for(const run of (data.runs||[])){
+    const detail=["Strengths: "+run.strengths.join(" · "),"Weaknesses: "+run.weaknesses.join(" · "),"Bugs/risks: "+run.bugs.join(" · "),"Improvements: "+run.improvements.join(" · ")].filter(x=>!x.endsWith(": ")).join("\n");
+    addLogCard(logs,(run.status||"RUN").toUpperCase()+" · "+new Date(run.created_at).toLocaleString(),run.summary+"\n"+detail,"Agents trained "+run.agents_trained+" · failed "+run.agents_failed+" · web results "+run.sources_found+" · quality "+(run.quality_score??"n/a")+"/10 · master prompt v"+(run.prompt_version??"unchanged"));
+    for(const agent of (run.agents||[]))addLogCard(logs,agent.role+" · "+agent.status,"Model: "+agent.model+"\n"+(agent.findings||[]).join(" · ")+(agent.error||""),"Score "+(agent.score??"n/a")+"/10");
+   }
+   if(!(data.runs||[]).length)logs.textContent="No training runs recorded yet.";
+  }catch(error){selfTrainStatus.textContent="Could not load self-training history: "+error.message;}
+ }
+ async function startMasterSelfTraining(){
+  if(selfTrainBusy)return;
+  selfTrainBusy=true;selfTrainButton.disabled=true;$("#selfTrainOrb")?.classList.add("active");
+  selfTrainStatus.textContent="Inspecting JARVIS source, searching current AI research and training enabled specialist models…";
+  try{
+   const result=await api("/api/self-training",{method:"POST",body:JSON.stringify({runId:crypto.randomUUID()})});
+   selfTrainStatus.textContent="Completed. Master prompt v"+result.version+" saved. "+result.agents_trained+" agents trained, "+result.agents_failed+" failed, "+result.sources_found+" web results. Quality "+result.quality_score+"/10.";
+   await loadSelfTraining();
+  }catch(error){selfTrainStatus.textContent="Self-training did not complete: "+error.message;await loadSelfTraining();}
+  finally{selfTrainBusy=false;selfTrainButton.disabled=false;$("#selfTrainOrb")?.classList.remove("active");}
+ }
+ selfTrainButton?.addEventListener("click",startMasterSelfTraining);
+ $("#refreshSelfTraining")?.addEventListener("click",loadSelfTraining);
+ window.addEventListener("jarvis:show-train",loadSelfTraining);
 })();
