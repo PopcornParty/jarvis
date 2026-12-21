@@ -177,11 +177,11 @@ $("#selfImproveCode").addEventListener("click",async()=>{
 
 
 const AUTO_STATE_KEY="jarvis_auto_improve_state";
-let autoRunning=false,autoPaused=false,autoStopRequested=false,autoCycle=0,autoStats={cycles:0,prs:0,agent:0,failed:0},autoLog=[];
+let autoRunning=false,autoPaused=false,autoStopRequested=false,autoCycle=0,autoStats={cycles:0,prs:0,agent:0,failed:0,agentRuns:0,instructionUpdates:0,researchSources:0},autoLog=[];
 function readAutoState(){try{const s=JSON.parse(localStorage.getItem(AUTO_STATE_KEY)||"{}");autoStats={...autoStats,...(s.stats||{})};autoLog=Array.isArray(s.log)?s.log.slice(-30):[];}catch{}}
 function saveAutoState(){try{localStorage.setItem(AUTO_STATE_KEY,JSON.stringify({stats:autoStats,log:autoLog,updatedAt:Date.now()}))}catch{}}
 function renderAuto(){
- $("#autoCycles").textContent=autoStats.cycles;$("#autoPrs").textContent=autoStats.prs;$("#autoAgent").textContent=autoStats.agent;$("#autoFailed").textContent=autoStats.failed;
+ $("#autoCycles").textContent=autoStats.cycles;$("#autoPrs").textContent=autoStats.prs;$("#autoAgent").textContent=autoStats.agent;$("#autoFailed").textContent=autoStats.failed;\n $("#autoAgentRuns").textContent=autoStats.agentRuns;$("#autoInstructionUpdates").textContent=autoStats.instructionUpdates;$("#autoResearchSources").textContent=autoStats.researchSources;
  $("#autoProgressBar").style.width=autoRunning?(autoPaused?"8%":"100%"):"0%";
  $("#autoOrb").classList.toggle("active",autoRunning&&!autoPaused);
  $("#autoStart").disabled=autoRunning;
@@ -191,7 +191,7 @@ function renderAuto(){
  if(!autoLog.length){const p=document.createElement("p");p.className="tool-help";p.textContent="Autonomous research, agent activity and draft pull requests will appear here.";log.append(p)}
  for(const item of autoLog){const row=document.createElement("div");row.className="auto-log-item";const title=document.createElement("b");title.textContent=item.title;const detail=document.createElement("p");detail.textContent=item.detail;const time=document.createElement("small");time.textContent=item.time;row.append(title,detail,time);if(item.url){const a=document.createElement("a");a.href=item.url;a.target="_blank";a.rel="noopener noreferrer";a.textContent="Review draft PR #"+item.number;row.append(a)}log.append(row)}
 }
-function logAuto(title,detail,url="",number=""){autoLog.push({title,detail,url,number,time:new Date().toLocaleTimeString()});autoLog=autoLog.slice(-30);saveAutoState();renderAuto()}
+function logAuto(title,detail,url="",number=""){autoLog.push({title,detail,url,number,time:new Date().toLocaleTimeString()});autoLog=autoLog.slice(-100);saveAutoState();renderAuto()}
 function waitIfPaused(){return new Promise(resolve=>{const poll=()=>{if(!autoPaused||autoStopRequested){resolve();return}setTimeout(poll,500)};poll()})}
 function delay(ms){return new Promise(resolve=>setTimeout(resolve,ms))}
 async function runAutoImprovement(){
@@ -202,7 +202,7 @@ async function runAutoImprovement(){
   while(!autoStopRequested){
    await waitIfPaused();if(autoStopRequested)break;
    autoCycle++;$("#autoStatus").textContent="Cycle "+autoCycle+": discovering the next worthwhile improvement…";
-   logAuto("Cycle "+autoCycle+" · Discovery","Inspecting repository code and searching current external documentation.");
+   logAuto("Cycle "+autoCycle+" · Inspecting repository","Reading the current repository tree and selecting safe source files.");\n   logAuto("Research phase started","The server is beginning external documentation search and parallel specialist analysis. Individual model-call progress is not exposed by the current API.");
    try{
     const result=await api("/api/github/self-improve",{method:"POST",body:JSON.stringify({repo:"PopcornParty/jarvis",autonomous:true})});
     autoStats.cycles++;
@@ -212,7 +212,7 @@ async function runAutoImprovement(){
     logAuto(result.pull_request?"Draft improvement prepared":"Improvement cycle complete",result.category+": "+(result.goal||result.summary)+" · "+(result.research_count||0)+" web sources · "+team,result.pull_request,result.number);
     $("#autoStatus").textContent="Cycle "+autoCycle+" complete. "+(result.pull_request?"Draft PR #"+result.number+" is ready for review.":"No code proposal was created.");
    }catch(error){
-    autoStats.failed++;logAuto("Cycle "+autoCycle+" failed",error.message);$("#autoStatus").textContent="Cycle "+autoCycle+" encountered an issue: "+error.message;
+    autoStats.failed++;logAuto("Cycle "+autoCycle+" failed",error.message+" · No completed agent or research counts were added for this failed request.");$("#autoStatus").textContent="Cycle "+autoCycle+" encountered an issue: "+error.message;
    }
    saveAutoState();renderAuto();
    if(!autoStopRequested){await delay(5000);await waitIfPaused()}
