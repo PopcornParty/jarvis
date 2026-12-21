@@ -21,8 +21,28 @@ function modelFor(env,role){
  return (keys[role]&&env[keys[role]])||defaults[role]||env.JARVIS_WORKER_MODEL||env.JARVIS_MODEL||DEFAULT_MODEL;
 }
 async function call(env,model,messages,max_tokens=1100){
- const result=await env.AI.run(model,{messages,max_tokens,temperature:0.12,stream:false});
- const output=textOf(result);if(!output)throw Error("Model returned an empty response");return output;
+ let lastError;
+ for(let attempt=1;attempt<=3;attempt++){
+  try{
+   const result=await env.AI.run(model,{messages,max_tokens,temperature:0.12,stream:false});
+   const output=textOf(result);if(!output)throw Error("Model returned an empty response");return output;
+  }catch(error){
+   lastError=error;
+   const message=String(error?.message||error);
+   const retryable=/load failed|network|fetch|timeout|temporar|429|5\\d\\d|overloaded|capacity/i.test(message);
+   if(!retryable||attempt===3)break;
+   await new Promise(resolve=>setTimeout(resolve,250*attempt));
+  }
+ }
+ throw Error("Model "+model+" failed after retry attempts: "+clean(lastError?.message||lastError,320));
+}
+async function callWithFallback(env,models,messages,maxTokens,onFallback=async()=>{}){
+ let lastError;
+ for(let i=0;i<models.length;i++){
+  try{return {model:models[i],response:await call(env,models[i],messages,maxTokens)};}
+  catch(error){lastError=error;if(i<models.length-1)await onFallback(models[i],models[i+1],error);}
+ }
+ throw lastError||Error("No available model could complete the request.");
 }
 async function searchWeb(query){
  const endpoints=[
@@ -188,10 +208,15 @@ export async function onRequestPost({request,env}){
   await recordProgress(env.DB,runId,"MASTER PROMPT ENGINEERING","Comparing specialist findings, source evidence, research, and the previous saved prompt to produce a concrete candidate improvement.");
   const prior=await env.DB.prepare("SELECT prompt_text,version FROM jarvis_master_profiles WHERE github_login=? AND device_id=?").bind(owner,device).first();
   const master=env.JARVIS_MASTER_MODEL||env.JARVIS_MODEL||DEFAULT_MODEL;
-  const generated=await call(env,master,[
+  const masterMessages=[
    {role:"system",content:"You are JARVIS's Master Intelligence and Prompt Engineer. You must improve the actual persistent master operating prompt using the repository, retrieved knowledge, web research and specialist findings. Produce a compact, specific, testable operating prompt that improves reasoning, self-auditing, bug discovery, research quality, delegation and honest reporting. Preserve user intent and existing safety/security/privacy constraints. Never add instructions to bypass safeguards, expose secrets, execute unapproved changes, or claim capabilities not present. Return ONLY JSON {\"prompt_text\":\"...\",\"summary\":\"...\",\"strengths\":[\"...\"],\"weaknesses\":[\"...\"],\"bugs\":[\"...\"],\"improvements\":[\"...\"],\"quality_score\":0-10}. Keep prompt_text under 7000 characters."},
    {role:"user",content:"EXISTING MASTER PROMPT:\n"+(prior?.prompt_text||"No learned master prompt yet.")+"\nSTATIC PRINCIPAL CONSTITUTION:\n"+PRINCIPAL_CONSTITUTION+"\nKNOWLEDGE:\n"+knowledge+"\nCODE AUDIT:\n"+code+"\nWEB RESEARCH LEADS:\n"+sources+"\nSPECIALIST REPORTS:\n"+reports}
-  ],2600);
+  ];
+  const masterAttempt=await callWithFallback(env,[master, "@cf/meta/llama-3.3-70b-instruct-fp8-fast", "@cf/zai-org/glm-4.7-flash"].filter((model,index,list)=>list.indexOf(model)===index),masterMessages,2600,async(from,to,error)=>{
+   await recordProgress(env.DB,runId,"MASTER MODEL RETRY","The primary Master Prompt model ("+from+") failed: "+clean(error?.message||error,220)+". Retrying with fallback model "+to+".");
+  });
+  const generated=masterAttempt.response;
+  await recordProgress(env.DB,runId,"MASTER MODEL RESPONSE","Master Prompt candidate generated successfully by "+masterAttempt.model+". Parsing and validating its content.");
   const p=parseObject(generated),promptText=clean(p?.prompt_text,7000);
   if(!p||promptText.length<100)throw Error("Master Prompt Engineer did not produce a valid prompt; no master prompt was replaced.");
   await recordProgress(env.DB,runId,"INDEPENDENT PROMPT REVIEW","A separate critic is checking usefulness, testability, safety preservation, and regressions.");
