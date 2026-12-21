@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {evaluateImprovementCycle,assignSpecialistChecks,IMPROVEMENT_ROLES,CYCLE_STAGES,summarizeSkillBenchmarks,compareSkillBenchmarks} from "./improvement-cycle.js";
+import {evaluateImprovementCycle,assignSpecialistChecks,IMPROVEMENT_ROLES,CYCLE_STAGES,summarizeSkillBenchmarks,compareSkillBenchmarks,runSpecialistChecks} from "./improvement-cycle.js";
 
 test("cycle blocks promotion without sufficient evidence",()=>{
  const result=evaluateImprovementCycle();
@@ -60,4 +60,27 @@ test("skill benchmark scores are attributable and compared against prior cycles"
  assert.equal(compared.find(x=>x.skill==="calculations").trend,"regressing");
  assert.equal(compared.find(x=>x.skill==="planning").trend,"improving");
  assert.equal(compared.find(x=>x.skill==="conversation").trend,"unknown");
+});
+
+test("specialist checks execute and report evidence instead of claiming assigned agents",()=>{
+ const checks=runSpecialistChecks({
+  intent:"research self-improvement",
+  changedFiles:["functions/api","functions/lib","public/app.js","migrations"],
+  benchmark:Array.from({length:8},()=>({passed:true})),
+  feedback:[{rating:"helpful"}],
+  safeguards:{ownerScoped:true,codeChangesDisabled:true}
+ });
+ assert.equal(checks.length,15);
+ assert.ok(checks.every(x=>x.executed===true));
+ assert.equal(checks.find(x=>x.role==="security-reviewer").status,"passed");
+ assert.equal(checks.find(x=>x.role==="test-engineer").status,"passed");
+ assert.equal(checks.find(x=>x.role==="research-analyst").status,"blocked");
+ assert.equal(checks.find(x=>x.role==="performance-engineer").status,"blocked");
+ assert.equal(checks.find(x=>x.role==="devops-engineer").status,"blocked");
+ assert.ok(checks.every(x=>typeof x.evidence==="string"&&x.evidence.length>0));
+});
+test("specialist checks block test and critic roles when benchmarks fail",()=>{
+ const checks=runSpecialistChecks({intent:"unknown",changedFiles:["functions/api"],benchmark:[{passed:false}],safeguards:{ownerScoped:true,codeChangesDisabled:true}});
+ assert.equal(checks.find(x=>x.role==="critic").status,"blocked");
+ assert.equal(checks.find(x=>x.role==="test-engineer").status,"blocked");
 });
