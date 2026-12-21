@@ -237,6 +237,10 @@ async function runAutoImprovement(){
     autoStats.researchSources+=Number(training.sources_found)||0;
     logAuto("Master prompt improved and reviewed",training.summary+" · Prompt v"+training.version+" · Independent score "+training.quality_score+"/10 · "+training.agents_trained+" specialists succeeded, "+training.agents_failed+" failed.");
     logAuto("Code audit starting","The specialist team is now searching the current GitHub repository for reproducible bugs and the highest-value safe fix. It will implement source and regression-test changes.");
+    if(autoStopRequested){
+     logAuto("STOP REQUESTED","Prompt and specialist training finished. STOP was pressed, so no new GitHub code change was started.");
+     $("#autoStatus").textContent="Stopped after the current prompt-training phase. No code update was started.";
+    }else{
     const result=await api("/api/github/self-improve",{method:"POST",body:JSON.stringify({repo:"PopcornParty/jarvis",autonomous:true,progressId})});
     autoStats.cycles++;
     if(result.pull_request&&!result.pending)autoStats.prs++;
@@ -247,6 +251,7 @@ async function runAutoImprovement(){
     if(team)logAuto("Specialist model results",team);
     logAuto(result.pending?"Waiting for CI / automatic deployment":result.pull_request?"Verified update queued":"Improvement cycle complete",(result.category||"Update")+": "+(result.goal||result.summary)+" · "+(result.research_count||0)+" web sources · "+team,result.pull_request,result.number);
     $("#autoStatus").textContent=result.pending?"Waiting for the previous update to pass CI and auto-merge.":result.pull_request?"Update #"+result.number+" is being tested and will merge automatically only if all checks pass.":"No safe code proposal was created.";
+    }
    }catch(error){
     autoStats.failed++;logAuto("Cycle "+autoCycle+" failed",error.message+" · The existing saved prompt and live code remain unchanged unless their independent checks passed.");$("#autoStatus").textContent="Cycle "+autoCycle+" encountered an issue: "+error.message;
    }finally{if(trainingPoll)clearInterval(trainingPoll);if(progressTimer)clearInterval(progressTimer)}
