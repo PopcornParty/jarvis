@@ -21,6 +21,7 @@ CREATE TABLE IF NOT EXISTS jarvis_self_training_runs (
  improvements_json TEXT NOT NULL DEFAULT '[]',
  agents_json TEXT NOT NULL DEFAULT '[]',
  models_json TEXT NOT NULL DEFAULT '{}',
+ sources_json TEXT NOT NULL DEFAULT '[]',
  agents_trained INTEGER NOT NULL DEFAULT 0,
  agents_failed INTEGER NOT NULL DEFAULT 0,
  sources_found INTEGER NOT NULL DEFAULT 0,
