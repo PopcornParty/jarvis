@@ -91,3 +91,28 @@ test("self-improvement refuses unauthorised requests before calling GitHub or AI
   assert.equal(fetchCalls,0);
  }finally{globalThis.fetch=originalFetch;}
 });
+
+
+test("self-improvement deletes its temporary branch when a later GitHub step fails",async()=>{
+ const originalFetch=globalThis.fetch,secret="test-session-secret",sessionId="test-session-id";
+ const calls=[];globalThis.fetch=async(url,options={})=>{
+  const u=new URL(url),method=options.method||"GET";calls.push({path:u.pathname,method});
+  if(u.pathname==="/repos/PopcornParty/jarvis"&&method==="GET")return Response.json({default_branch:"main"});
+  if(u.pathname==="/repos/PopcornParty/jarvis/git/ref/heads/main")return Response.json({object:{sha:"base-sha"}});
+  if(u.pathname==="/repos/PopcornParty/jarvis/git/trees/base-sha")return Response.json({sha:"tree-sha",truncated:false,tree:[{type:"blob",path:"functions/lib/agents.js",size:500}]});
+  if(u.pathname==="/repos/PopcornParty/jarvis/contents/functions/lib/agents.js")return Response.json({type:"file",sha:"file-sha",content:btoa("export const original = true;")});
+  if(u.pathname==="/repos/PopcornParty/jarvis/git/refs"&&method==="POST")return Response.json({ref:"created"});
+  if(u.pathname==="/repos/PopcornParty/jarvis/git/blobs"&&method==="POST")return Response.json({message:"simulated blob failure"},{status:500});
+  if(u.pathname==="/repos/PopcornParty/jarvis/git/refs/heads/jarvis%2Fself-improve-test"&&method==="DELETE")return new Response(null,{status:204});
+  if(u.pathname.startsWith("/repos/PopcornParty/jarvis/git/refs/heads/")&&method==="DELETE")return new Response(null,{status:204});
+  return Response.json({message:"Unexpected mocked request "+method+" "+u.pathname},{status:404});
+ };
+ try{
+  const signature=await sign(sessionId,secret);
+  const request=new Request("https://jarvis.example/api/github/self-improve",{method:"POST",headers:{Cookie:"jarvis_session="+sessionId+"."+signature,"Content-Type":"application/json"},body:JSON.stringify({repo:"PopcornParty/jarvis",goal:"Fix the specialist agent routing and improve tests."})});
+  const env={JARVIS_SESSION_SECRET:secret,DB:{prepare(){return {bind(){return {first:async()=>({id:sessionId,access_token:"mock-token",github_login:"PopcornParty",expires_at:Date.now()+60000})}}}}},AI:{async run(_model,options){const prompt=options.messages.map(m=>m.content).join("\\n");return {response:prompt.includes("repository investigator")?JSON.stringify({paths:["functions/lib/agents.js"]}):JSON.stringify({summary:"Improve agent routing",changes:[{path:"functions/lib/agents.js",content:"export const improved = true;"}]})}}}};
+  const response=await onRequestPost({request,env});
+  assert.equal(response.status,502);
+  assert.ok(calls.some(x=>x.method==="DELETE"&&x.path.startsWith("/repos/PopcornParty/jarvis/git/refs/heads/")));
+ }finally{globalThis.fetch=originalFetch;}
+});
