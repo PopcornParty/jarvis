@@ -40,7 +40,7 @@ test("persistent skill lesson is bounded and framed as low-priority guidance",()
 });
 
 test("quota fallback names the independently configured provider accurately",()=>{
- const reply=coreFallback(unsupported,{providerAttempted:true,provider:"openai-compatible",error:new Error("429 rate limit")});
+ const reply=coreFallback(unsupported,{providerAttempted:true,provider:"openai-compatible",error:Object.assign(new Error("External model provider returned HTTP 429"),{status:429,code:"EXTERNAL_MODEL_QUOTA_OR_RATE_LIMIT"})});
  assert.match(reply,/separately configured language-model provider/);
  assert.match(reply,/rate-limited or out of quota/);
  assert.doesNotMatch(reply,/Cloudflare Workers AI/);
@@ -49,4 +49,9 @@ test("quota fallback names the independently configured provider accurately",()=
 test("ordinary failure fallback names the configured external provider accurately",()=>{
  const reply=coreFallback(unsupported,{providerAttempted:true,provider:"openai-compatible",error:new Error("network failure")});
  assert.match(reply,/separately configured language-model provider did not return a usable answer/);
+});
+
+test("external provider quota code is treated as a rate limit",()=>{
+ const reply=coreFallback(unsupported,{providerAttempted:true,provider:"openai-compatible",error:Object.assign(new Error("rate limited"),{code:"EXTERNAL_MODEL_QUOTA_OR_RATE_LIMIT"})});
+ assert.match(reply,/rate-limited or out of quota/);
 });
