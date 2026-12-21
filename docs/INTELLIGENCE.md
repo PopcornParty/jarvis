@@ -26,6 +26,14 @@ Each completed specialist report receives an independent quality score and concr
 
 The specialist roles are internal reasoning assignments. They do not have independent credentials, repository access or execution tools. A report is not proof that code was changed, tested or deployed. Existing approval-first GitHub operations remain separate.
 
+## Role controls and live progress
+
+The owner can enable optional specialist roles from the Agent Team screen. Settings are scoped to the authenticated owner and current device. The critic, security reviewer and test engineer remain enabled as minimum quality safeguards; the planner can assign only roles in the enabled set. The planner still chooses a small task-appropriate team, with a hard cap of eight concurrent assignments.
+
+For orchestrated chat requests, the server records real stage and worker-state events in D1. The chat polls the authenticated progress endpoint and displays planning, queued/running/completed/failed workers, evaluation and final elapsed-time statistics. Progress records are device-scoped and expire after 15 minutes; expired records are cleaned during subsequent orchestration.
+
+The 45-second specialist watchdog stops waiting for a worker and marks it failed. The current Workers AI binding call does not expose a documented cancellation option for non-streaming inference, so a timed-out underlying inference may continue until Cloudflare ends it. A timeout must not be described as proof that the model call stopped.
+
 ## Model selection
 
 All model IDs are Cloudflare Workers AI model IDs. Configure these as Cloudflare Pages environment variables (not source-code secrets):
