@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {parsePlan,shouldOrchestrate} from "./agents.js";
+import {parsePlan,shouldOrchestrate,runMultiAgent,normaliseEnabledRoles} from "./agents.js";
 
 test("parsePlan accepts valid specialist assignments",()=>{
  const plan=parsePlan(JSON.stringify({goal:"Build a useful tool",strategy:"Inspect then implement",tasks:[{id:"a",role:"architect",task:"Design the system",success:"Clear design"},{id:"b",role:"test-engineer",task:"Define tests"}]}));
@@ -52,4 +52,33 @@ test("planner accepts specialist roles while enforcing the eight-worker cap",()=
  const plan=parsePlan(JSON.stringify({tasks:roles.map((role,i)=>({id:"r"+i,role,task:"Review "+role}))}));
  assert.equal(plan.tasks.length,8);
  assert.deepEqual(plan.tasks.map(x=>x.role),roles.slice(0,8));
+});
+
+test("disabled optional roles are excluded while quality safeguards remain enabled",()=>{
+ const roles=normaliseEnabledRoles(["architect"]);
+ assert.deepEqual(roles,["architect","critic","security-reviewer","test-engineer"]);
+ const plan=parsePlan(JSON.stringify({tasks:[{role:"devops-engineer",task:"Review deploy"},{role:"architect",task:"Design"}]}),roles);
+ assert.equal(plan.tasks[0].role,"domain-expert");
+ assert.equal(plan.tasks[1].role,"architect");
+});
+test("multi-agent run reports real worker progress and run statistics",async()=>{
+ const events=[];
+ const env={AI:{async run(model,payload){
+  const system=payload.messages[0]?.content||"";
+  if(system.includes("principal intelligence and chief architect"))return {response:JSON.stringify({goal:"Answer request",strategy:"Use one specialist",tasks:[{id:"arch",role:"architect",task:"Identify the architecture"}]})};
+  if(system.includes("specialist in JARVIS's private reasoning team"))return {response:"The architecture should preserve the existing API contract."};
+  if(system.includes("Independently score this specialist result"))return {response:JSON.stringify({score:9,issues:[]})};
+  if(system.includes("principal intelligence and final decision-maker"))return {response:"Preserve the existing API contract and add regression coverage."};
+  if(system.includes("independent final release auditor"))return {response:JSON.stringify({score:9,issues:[]})};
+  throw Error("Unexpected model stage: "+system.slice(0,80));
+ }}};
+ const result=await runMultiAgent(env,[{role:"system",content:"Use rigorous reasoning."},{role:"user",content:"Please design a substantial change while preserving the existing API and tests."}],[],{enabledRoles:["architect"],onProgress:event=>events.push(event)});
+ assert.equal(result.stats.planned,1);
+ assert.equal(result.stats.completed,1);
+ assert.equal(result.stats.failed,0);
+ assert.equal(result.workers[0].status,"completed");
+ assert.ok(events.some(event=>event.stage==="planning"));
+ assert.ok(events.some(event=>event.stage==="workers"&&event.workers?.some(worker=>worker.status==="running")));
+ assert.ok(events.some(event=>event.stage==="evaluation"));
+ assert.equal(events.at(-1).stage,"complete");
 });
