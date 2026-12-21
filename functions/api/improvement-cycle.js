@@ -58,7 +58,7 @@ export async function onRequestPost({request,env}){
   const benchmark=runBenchmarks();
   const previousMetrics=previous?.metrics_json?JSON.parse(previous.metrics_json):null;
   const cycle=evaluateImprovementCycle({feedback:feedbackRows.results||[],benchmark,previous:previousMetrics});
-  const checks=assignSpecialistChecks({intent:"self-improvement",changedFiles:["functions/api","functions/lib","public/app.js","migrations"]});
+  const checks=assignSpecialistChecks({intent:"research self-improvement",changedFiles:["functions/api","functions/lib","public/app.js","migrations"]});
   const id=crypto.randomUUID(),now=Date.now();
   const metrics={...cycle.metrics,benchmark};
   const decision={...cycle.decision,codeChangesAllowed:false};
