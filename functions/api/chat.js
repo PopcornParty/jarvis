@@ -11,7 +11,7 @@ export function coreFallback(core,{providerAttempted=false,error=null,provider="
  if(core.intent!=="unsupported")return core.reply;
  if(!providerAttempted)return core.reply;
  const message=String(error?.message||error||"");
- if(/CLOUDFLARE_AI_QUOTA_EXHAUSTED|AI_QUOTA_EXHAUSTED|4006|daily free allocation|neurons/i.test(message)){
+ if(/CLOUDFLARE_AI_QUOTA_EXHAUSTED|AI_QUOTA_EXHAUSTED|EXTERNAL_MODEL_QUOTA_OR_RATE_LIMIT|4006|daily free allocation|neurons|HTTP 429/i.test(message)||error?.status===429){
   return provider==="openai-compatible"?"My independent core is running, but the separately configured language-model provider is rate-limited or out of quota. I stopped further model calls. I can still calculate expressions and create basic task plans.":"My independent core is running, but Cloudflare Workers AI is out of quota. I stopped further calls to that allocation. Configure a separate provider to restore language-model reasoning; I can still calculate expressions and create basic task plans.";
  }
  return "My independent core is running, but the "+(provider==="openai-compatible"?"separately configured language-model provider":"Cloudflare Workers AI provider")+" did not return a usable answer. I can still calculate expressions and create basic task plans; broader reasoning, research and code generation need a working model provider.";
@@ -130,12 +130,12 @@ export async function onRequestPost({request,env}) {
    }catch(error){
     lastModelError=error;
     console.error("[JARVIS AI attempt]",attempt+1,error?.message||error);
-    if(/CLOUDFLARE_AI_QUOTA_EXHAUSTED|AI_QUOTA_EXHAUSTED|4006|daily free allocation|neurons/i.test(String(error?.message||error)))break;
+    if(/CLOUDFLARE_AI_QUOTA_EXHAUSTED|AI_QUOTA_EXHAUSTED|EXTERNAL_MODEL_QUOTA_OR_RATE_LIMIT|4006|daily free allocation|neurons|HTTP 429/i.test(String(error?.message||error))||error?.status===429)break;
    }
   }
   if(!reply.trim()){
    const core=runCoreEngine(messages.filter(item=>item.role==="user").at(-1)?.content||"",{history:messages});
-   const quota=/CLOUDFLARE_AI_QUOTA_EXHAUSTED|AI_QUOTA_EXHAUSTED|4006|daily free allocation|neurons/i.test(String(lastModelError?.message||lastModelError||""));
+   const quota=/CLOUDFLARE_AI_QUOTA_EXHAUSTED|AI_QUOTA_EXHAUSTED|EXTERNAL_MODEL_QUOTA_OR_RATE_LIMIT|4006|daily free allocation|neurons|HTTP 429/i.test(String(lastModelError?.message||lastModelError||""))||lastModelError?.status===429;
    return Response.json({reply:coreFallback(core,{providerAttempted:true,error:lastModelError,provider:modelProvider}),assistant:"JARVIS",version:"1.0.0",mode:"independent-core-fallback",core:{intent:core.intent,confidence:core.confidence},provider:modelProvider,providerStatus:quota?"quota-exhausted":"unavailable"},{status:200,headers});
   }
   return Response.json({reply,assistant:"JARVIS",version:"1.0.0"},{status:200,headers});
