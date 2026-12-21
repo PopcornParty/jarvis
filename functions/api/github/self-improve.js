@@ -161,6 +161,19 @@ async function discoverAutonomousGoal(env,token,repo,tree,candidates,onProgress=
  await onProgress("director-complete","Master AI selected a testable improvement after reviewing "+completed.length+" specialist reports.");
  return {goal:parsed.goal.trim(),category:String(parsed.category||"Autonomous improvement").slice(0,80),reason:String(parsed.reason||"").slice(0,500),acceptance:Array.isArray(parsed.acceptance)?parsed.acceptance.slice(0,8).map(x=>String(x).slice(0,250)):[],sources:sources.slice(0,8),agentReports:reports,agentTree:specs.map((x,i)=>({id:"specialist-"+(i+1),role:x.role,model:x.model,status:reports[i].status})),researchCount:sources.length};
 }
+export async function onRequestGet({request,env}){
+ const session=await getSession(request,env);
+ if(!session||String(session.github_login||"").toLowerCase()!=="popcornparty")return json({error:"Sign in with the authorised owner account."},401);
+ try{
+  const pulls=await gh(session.access_token,"/repos/PopcornParty/jarvis/pulls?state=closed&per_page=100&sort=updated&direction=desc");
+  const updates=pulls.filter(item=>item.merged_at&&String(item.head?.ref||"").startsWith("jarvis/self-improve-")).slice(0,20).map(item=>({
+   number:item.number,title:item.title,summary:String(item.body||"").split("\n").filter(line=>line.trim()&&!line.startsWith("#")).slice(0,3).join(" ").slice(0,500),
+   merged_at:item.merged_at,url:item.html_url,merge_sha:item.merge_commit_sha
+  }));
+  return json({updates});
+ }catch(error){console.error("[JARVIS update history]",error?.message||error);return json({error:"Update history is temporarily unavailable."},502);}
+}
+
 export { allowedPath, parseChanges };
 export async function onRequestPost({request,env}){
  const session=await getSession(request,env);
