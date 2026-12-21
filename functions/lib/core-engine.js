@@ -45,7 +45,7 @@ function evaluateNaturalCalculation(text){
  const value=String(text||"").trim().replace(/,/g,"");
  let match=value.match(/(?:what is|calculate|work out)?\s*(-?\d+(?:\.\d+)?)\s*%\s*(?:of)\s*(-?\d+(?:\.\d+)?)/i);
  if(match)return {expression:match[1]+"% of "+match[2],result:Number(match[1])*Number(match[2])/100,kind:"percentage"};
- match=value.match(/(?:what is|calculate|work out)?\s*(?:the )?(?:square root of|sqrt\s*\(?)(-?\d+(?:\.\d+)?)(?:\)?)\??$/i);
+ match=value.match(/(?:what is|calculate|work out)?\s*(?:the )?(?:square root of|sqrt\s*\(?)\s*(-?\d+(?:\.\d+)?)(?:\)?)\??$/i);
  if(match){const n=Number(match[1]);if(n<0)throw Error("A real square root cannot be calculated for a negative number.");return {expression:"√"+n,result:Math.sqrt(n),kind:"square-root"};}
  return null;
 }
