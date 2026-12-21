@@ -4,6 +4,7 @@ import { retrieveKnowledge } from "../lib/knowledge.js";
 import { PRINCIPAL_CONSTITUTION } from "../lib/principal.js";
 import { getSession } from "../lib/security.js";
 import { runMultiAgent, shouldOrchestrate } from "../lib/agents.js";
+import { runCoreEngine } from "../lib/core-engine.js";
 const MAX_MESSAGES=8,MAX_CONTENT_LENGTH=8000,DEFAULT_MODEL="@cf/zai-org/glm-4.7-flash";
 function extractReply(result){
  const candidates=[
@@ -31,7 +32,6 @@ export async function onRequestPost({request,env}) {
  if(!session||String(session.github_login||"").toLowerCase()!=="popcornparty")return Response.json({error:"Sign in with the authorised PopcornParty GitHub account to use JARVIS."},{status:401,headers});
  const deviceId=request.headers.get("X-JARVIS-Device")||"";
  if(!/^[a-f0-9-]{16,64}$/i.test(deviceId))return Response.json({error:"This device has not been registered. Refresh the page and try again."},{status:400,headers});
- if(!env.AI||typeof env.AI.run!=="function")return Response.json({error:"Cloudflare Workers AI is not connected. Check the AI binding named AI."},{status:503,headers});
  let body;try{body=await request.json()}catch{return Response.json({error:"Request body must be valid JSON."},{status:400,headers})}
  const voiceMode=body?.voiceMode===true;
  const input=body?.messages;
@@ -58,6 +58,11 @@ export async function onRequestPost({request,env}) {
   }
   // Retrieve only the knowledge relevant to this request, with core truth/reasoning always included.
   system.push(retrieveKnowledge(messages.map(item=>item.content).join("\n"),{limit:5,maxChars:7800}));
+  // Independent core fallback: deterministic capabilities remain available when the model provider is absent or quota-limited.
+  if(!env.AI||typeof env.AI.run!=="function"){
+   const core=runCoreEngine(messages.filter(item=>item.role==="user").at(-1)?.content||"");
+   return Response.json({reply:core.reply,assistant:"JARVIS",version:"1.0.0",mode:"independent-core",core:{intent:core.intent,confidence:core.confidence},provider:"none"},{status:200,headers});
+  }
   let enabledRoles;
   if(env.DB){try{const setting=await env.DB.prepare("SELECT enabled_roles FROM agent_settings WHERE github_login=? AND device_id=?").bind(session.github_login,deviceId).first();if(setting?.enabled_roles)enabledRoles=JSON.parse(setting.enabled_roles);}catch(error){console.warn("[JARVIS agent settings unavailable]",error?.message||error)}}
   const useAgents=shouldOrchestrate(messages);
@@ -77,7 +82,10 @@ export async function onRequestPost({request,env}) {
     if(reply.trim())break;
    }catch(error){console.error("[JARVIS AI attempt]",attempt+1,error?.message||error)}
   }
-  if(!reply.trim())return Response.json({error:"The AI service returned no answer after two attempts. Please try again in a moment."},{status:502,headers});
+  if(!reply.trim()){
+   const core=runCoreEngine(messages.filter(item=>item.role==="user").at(-1)?.content||"");
+   return Response.json({reply:core.reply,assistant:"JARVIS",version:"1.0.0",mode:"independent-core-fallback",core:{intent:core.intent,confidence:core.confidence},provider:"none"},{status:200,headers});
+  }
   return Response.json({reply,assistant:"JARVIS",version:"0.9.0"},{status:200,headers});
  }catch(error){console.error("[JARVIS chat]",error?.message||error);return Response.json({error:"JARVIS could not complete the request. Please try again."},{status:502,headers})}
 }
