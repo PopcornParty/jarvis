@@ -27,7 +27,7 @@ export async function runScheduledCycle(env,now=Date.now()){
  if(!env.DB)throw Error("D1 binding DB is required");
  await ensureTables(env.DB);
  const since=now-WINDOW;
- const owners=await env.DB.prepare("SELECT DISTINCT github_login,device_id FROM agent_feedback WHERE github_login=? AND created_at>=? LIMIT 100").bind(OWNER,since).all();
+ const owners=await env.DB.prepare("SELECT github_login,device_id FROM agent_specialists WHERE github_login=? UNION SELECT github_login,device_id FROM agent_feedback WHERE github_login=? AND created_at>=? LIMIT 100").bind(OWNER,OWNER,since).all();
  const targets=owners.results||[];
  const results=[];
  for(const target of targets){
