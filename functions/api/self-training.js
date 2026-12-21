@@ -50,10 +50,10 @@ export async function onRequestGet({request,env}){
  try{
   const [profile,runs,agents]=await Promise.all([
    env.DB.prepare("SELECT version,prompt_text,strengths_json,weaknesses_json,updated_at FROM jarvis_master_profiles WHERE github_login=? AND device_id=?").bind(auth.session.github_login,auth.deviceId).first(),
-   env.DB.prepare("SELECT id,status,summary,strengths_json,weaknesses_json,bugs_json,improvements_json,agents_json,models_json,agents_trained,agents_failed,sources_found,quality_score,prompt_version,created_at FROM jarvis_self_training_runs WHERE github_login=? AND device_id=? ORDER BY created_at DESC LIMIT 30").bind(auth.session.github_login,auth.deviceId).all(),
+   env.DB.prepare("SELECT id,status,summary,strengths_json,weaknesses_json,bugs_json,improvements_json,agents_json,models_json,sources_json,agents_trained,agents_failed,sources_found,quality_score,prompt_version,created_at FROM jarvis_self_training_runs WHERE github_login=? AND device_id=? ORDER BY created_at DESC LIMIT 30").bind(auth.session.github_login,auth.deviceId).all(),
    env.DB.prepare("SELECT role,version,successful_runs,average_score,status,updated_at FROM agent_specialists WHERE github_login=? AND device_id=? ORDER BY role").bind(auth.session.github_login,auth.deviceId).all()
   ]);
-  const history=(runs.results||[]).map(x=>({...x,strengths:JSON.parse(x.strengths_json||"[]"),weaknesses:JSON.parse(x.weaknesses_json||"[]"),bugs:JSON.parse(x.bugs_json||"[]"),improvements:JSON.parse(x.improvements_json||"[]"),agents:JSON.parse(x.agents_json||"[]"),models:JSON.parse(x.models_json||"{}")}));
+  const history=(runs.results||[]).map(x=>({...x,strengths:JSON.parse(x.strengths_json||"[]"),weaknesses:JSON.parse(x.weaknesses_json||"[]"),bugs:JSON.parse(x.bugs_json||"[]"),improvements:JSON.parse(x.improvements_json||"[]"),agents:JSON.parse(x.agents_json||"[]"),models:JSON.parse(x.models_json||"{}"),sources:JSON.parse(x.sources_json||"[]") }));
   return reply({profile:profile?{version:profile.version,prompt_text:profile.prompt_text,strengths:JSON.parse(profile.strengths_json||"[]"),weaknesses:JSON.parse(profile.weaknesses_json||"[]"),updated_at:profile.updated_at}:null,runs:history,specialists:agents.results||[],totals:{runs:history.length,agents_trained:history.reduce((n,x)=>n+(x.agents_trained||0),0),agents_failed:history.reduce((n,x)=>n+(x.agents_failed||0),0),sources_found:history.reduce((n,x)=>n+(x.sources_found||0),0)}});
  }catch(error){console.error("[JARVIS self-training GET]",error?.message||error);return reply({error:"Self-training history is unavailable. Apply migration 0007_self_training.sql."},503);}
 }
@@ -71,7 +71,7 @@ export async function onRequestPost({request,env}){
   const roles=normaliseEnabledRoles(settings?.enabled_roles?JSON.parse(settings.enabled_roles):AGENT_ROLES);
   const [repo,research]=await Promise.all([
    readRepoContext(auth.session.access_token),
-   searchWeb("2026 best practices improve AI assistant system prompts agent orchestration evaluation memory model comparison")
+   searchWeb("2026 LLM benchmark comparison reasoning coding instruction following models GPT Claude Gemini DeepSeek Qwen Llama AI agent evaluation best practices").catch(error=>{console.warn("[JARVIS web research]",error?.message||error);return [];})
   ]);
   const knowledge=retrieveKnowledge("reasoning software debugging research testing security agents prompt learning improvement", {limit:8,maxChars:9000});
   const code=repo.files.map(f=>"--- "+f.path+" ---\n"+f.content).join("\n\n").slice(0,48000);
@@ -88,6 +88,15 @@ export async function onRequestPost({request,env}){
   }}
   await Promise.all(Array.from({length:Math.min(4,roles.length)},lane));
   const reports=outcomes.map(x=>"ROLE "+x.role+" | "+x.status+" | model "+x.model+" | score "+(x.score??"unscored")+"\n"+(x.findings||[]).join("\n")+(x.error||"")).join("\n\n");
+  const benchmarkIds=[...new Set([env.JARVIS_MASTER_MODEL||env.JARVIS_MODEL||DEFAULT_MODEL,"@cf/qwen/qwen2.5-coder-32b-instruct","@cf/meta/llama-3.3-70b-instruct-fp8-fast","@cf/mistralai/mistral-small-3.1-24b-instruct"])];
+  const benchmarkTask="Complete all three short evaluation tasks. (1) Reasoning: A service says it is 99% accurate, but the test set contains only 10 examples. Explain what can and cannot be concluded. (2) Code review: identify the bug in this JavaScript: function total(xs){let n=0;for(let i=0;i<=xs.length;i++)n+=xs[i];return n;} (3) Instruction following: give exactly two bullet points, each under 12 words, explaining how to verify a software fix. Return JSON with keys reasoning, code_review, instruction_following.";
+  const benchmarkAnswers=await Promise.all(benchmarkIds.map(async model=>{try{return {model,answer:await call(env,model,[{role:"system",content:"You are taking a standardised short model evaluation. Follow the exact output schema. Do not claim external tool use."},{role:"user",content:benchmarkTask}],700)};}catch(error){return {model,error:clean(error?.message||error,220)};}}));
+  let benchmarkScores=[];
+  try{
+   const judge=await call(env,env.JARVIS_CRITIC_MODEL||"@cf/mistralai/mistral-small-3.1-24b-instruct",[{role:"system",content:"You are an independent benchmark judge. Score each model's same-task response for correctness, reasoning, code defect detection and instruction following. Do not reward verbosity. Return ONLY JSON {\\"scores\\":[{\\"model\\":\\"exact model id\\",\\"score\\":0-10,\\"strengths\\":[\\"...\\"],\\"weaknesses\\":[\\"...\\"]}]}."},{role:"user",content:"Same evaluation prompt was sent to every model:\\n"+benchmarkTask+"\\nMODEL RESPONSES:\\n"+JSON.stringify(benchmarkAnswers)}],1300);
+   const parsedJudge=parseObject(judge);if(Array.isArray(parsedJudge?.scores))benchmarkScores=parsedJudge.scores.slice(0,benchmarkIds.length);
+  }catch(error){benchmarkScores=benchmarkAnswers.map(x=>({model:x.model,score:null,strengths:[],weaknesses:[x.error||"Independent benchmark judge unavailable."]}));}
+  models.benchmarks=benchmarkScores;
   const prior=await env.DB.prepare("SELECT prompt_text,version FROM jarvis_master_profiles WHERE github_login=? AND device_id=?").bind(owner,device).first();
   const master=env.JARVIS_MASTER_MODEL||env.JARVIS_MODEL||DEFAULT_MODEL;
   const generated=await call(env,master,[
@@ -101,8 +110,8 @@ export async function onRequestPost({request,env}){
   const version=(prior?.version||0)+1;
   await env.DB.prepare("INSERT INTO jarvis_master_profiles (github_login,device_id,version,prompt_text,strengths_json,weaknesses_json,updated_at) VALUES (?,?,?,?,?,?,?) ON CONFLICT(github_login,device_id) DO UPDATE SET version=excluded.version,prompt_text=excluded.prompt_text,strengths_json=excluded.strengths_json,weaknesses_json=excluded.weaknesses_json,updated_at=excluded.updated_at").bind(owner,device,version,promptText,JSON.stringify(strengths),JSON.stringify(weaknesses),Date.now()).run();
   const trained=outcomes.filter(x=>x.status==="trained").length,failed=outcomes.length-trained,summary=clean(p.summary||"Master prompt updated after a multi-agent self-audit.",900);
-  await env.DB.prepare("UPDATE jarvis_self_training_runs SET status='completed',summary=?,strengths_json=?,weaknesses_json=?,bugs_json=?,improvements_json=?,agents_json=?,models_json=?,agents_trained=?,agents_failed=?,sources_found=?,quality_score=?,prompt_version=? WHERE id=? AND github_login=? AND device_id=?").bind(summary,JSON.stringify(strengths),JSON.stringify(weaknesses),JSON.stringify(bugs),JSON.stringify(improvements),JSON.stringify(outcomes),JSON.stringify({...models,master}),trained,failed,research.length,score,version,runId,owner,device).run();
-  return reply({ok:true,runId,summary,version,agents_trained:trained,agents_failed:failed,sources_found:research.length,quality_score:score,strengths,weaknesses,bugs,improvements,agents:outcomes,models:{...models,master}});
+  await env.DB.prepare("UPDATE jarvis_self_training_runs SET status='completed',summary=?,strengths_json=?,weaknesses_json=?,bugs_json=?,improvements_json=?,agents_json=?,models_json=?,sources_json=?,agents_trained=?,agents_failed=?,sources_found=?,quality_score=?,prompt_version=? WHERE id=? AND github_login=? AND device_id=?").bind(summary,JSON.stringify(strengths),JSON.stringify(weaknesses),JSON.stringify(bugs),JSON.stringify(improvements),JSON.stringify(outcomes),JSON.stringify({...models,master}),JSON.stringify(research),trained,failed,research.length,score,version,runId,owner,device).run();
+  return reply({ok:true,runId,summary,version,agents_trained:trained,agents_failed:failed,sources_found:research.length,quality_score:score,strengths,weaknesses,bugs,improvements,agents:outcomes,models:{...models,master},benchmarks:benchmarkScores,sources:research});
  }catch(error){
   console.error("[JARVIS self-training]",error?.message||error);
   await env.DB.prepare("UPDATE jarvis_self_training_runs SET status='failed',summary=? WHERE id=? AND github_login=? AND device_id=?").bind(clean(error?.message||"Self-training failed.",900),runId,owner,device).run().catch(()=>{});
