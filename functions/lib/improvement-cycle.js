@@ -13,7 +13,6 @@ export const CYCLE_STAGES = Object.freeze([
   "validate","promote","monitor","meta-evaluate"
 ]);
 
-const clamp = (n,min,max) => Math.max(min,Math.min(max,n));
 const count = (items,predicate) => items.filter(predicate).length;
 
 /**
@@ -52,6 +51,11 @@ export function evaluateImprovementCycle({
     area:"overall-helpfulness", priority:"high",
     reason:"Needs-work ratings exceed helpful ratings; inspect linked examples before proposing a change."
   });
+  if (!hasBaseline) investigations.push({
+    area:"baseline",
+    priority:"normal",
+    reason:"This is the first recorded benchmark. A second comparable cycle is required before promotion can be considered."
+  });
   if (!sufficientBenchmark) investigations.push({
     area:"evaluation-coverage", priority:"high",
     reason:"The benchmark needs at least "+minimumBenchmarkCases+" independently checked cases."
@@ -65,7 +69,8 @@ export function evaluateImprovementCycle({
     reason:"The benchmark pass rate fell versus the previous recorded cycle; inspect evaluator drift and recent changes."
   });
 
-  const promotion = sufficientBenchmark && failed === 0 && trend !== "regressing"
+  const hasBaseline = previousRate !== null;
+  const promotion = sufficientBenchmark && failed === 0 && hasBaseline && trend !== "regressing"
     ? "eligible-for-reviewed-promotion"
     : "blocked";
   const evidenceScore = (sufficientFeedback ? 1 : 0) + (sufficientBenchmark ? 1 : 0)
