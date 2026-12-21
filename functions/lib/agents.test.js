@@ -62,7 +62,7 @@ test("disabled optional roles are excluded while quality safeguards remain enabl
  assert.equal(plan.tasks[1].role,"architect");
 });
 test("multi-agent run reports real worker progress and run statistics",async()=>{
- const events=[];
+ const events=[];let delegationCount=0;
  const env={AI:{async run(model,payload){
   const system=payload.messages[0]?.content||"";
   if(system.includes("principal intelligence. Identify the actual goal"))return {response:JSON.stringify({goal:"Answer request",strategy:"Use one specialist",tasks:[{id:"arch",role:"architect",task:"Identify the architecture"}]})};
@@ -70,16 +70,19 @@ test("multi-agent run reports real worker progress and run statistics",async()=>
   if(system.includes("Independently score this specialist result"))return {response:JSON.stringify({score:9,issues:[]})};
   if(system.includes("principal intelligence and final decision-maker"))return {response:"Preserve the existing API contract and add regression coverage."};
   if(system.includes("Independently audit the final answer"))return {response:JSON.stringify({score:9,issues:[]})};
-  if(system.includes("delegation supervisor"))return {response:JSON.stringify({tasks:[]})};
+  if(system.includes("delegation supervisor")){delegationCount++;return {response:JSON.stringify({tasks:delegationCount===1?[{id:"child-review",role:"contract-reviewer",guidance:"Review API compatibility and edge cases.",task:"Independently check the API contract risks.",success:"List concrete compatibility risks."}]:[]})};}
   throw Error("Unexpected model stage: "+system.slice(0,80));
  }}};
  const result=await runMultiAgent(env,[{role:"system",content:"Use rigorous reasoning."},{role:"user",content:"Please design a substantial change while preserving the existing API and tests."}],[],{enabledRoles:["architect"],onProgress:event=>events.push(event)});
- assert.equal(result.stats.planned,1);
- assert.equal(result.stats.completed,1);
+ assert.equal(result.stats.planned,2);
+ assert.equal(result.stats.completed,2);
+ assert.equal(result.stats.children,1);
+ assert.equal(result.agents.find(agent=>agent.id==="child-review").parent,"arch");
  assert.equal(result.stats.failed,0);
  assert.equal(result.workers[0].status,"completed");
  assert.ok(events.some(event=>event.stage==="planning"));
  assert.ok(events.some(event=>event.stage==="agent-start"&&event.agents?.some(agent=>agent.status==="running")));
+ assert.ok(events.some(event=>event.stage==="agent-created"));
  assert.ok(events.some(event=>event.stage==="evaluation"));
  assert.equal(events.at(-1).stage,"complete");
 });
