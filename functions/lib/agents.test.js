@@ -78,8 +78,8 @@ test("multi-agent run reports real worker progress and run statistics",async()=>
  assert.equal(result.stats.completed,3);
  assert.equal(result.stats.children,2);
  assert.equal(result.stats.generations,2);
- const child=result.agents.find(agent=>agent.role==="contract-reviewer");
- const grandchild=result.agents.find(agent=>agent.role==="regression-test-designer");
+ const child=result.agents.find(agent=>agent.depth===1);
+ const grandchild=result.agents.find(agent=>agent.depth===2);
  assert.equal(child.parent,"arch");
  assert.equal(grandchild.parent,child.id);
  assert.equal(result.stats.failed,0);
