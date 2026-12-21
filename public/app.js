@@ -215,7 +215,7 @@ async function runAutoImprovement(){
     const instructionFiles=(result.files||[]).filter(path=>path==="functions/lib/agents.js"||path==="functions/lib/knowledge.js"||path==="functions/lib/principal.js");
     autoStats.instructionUpdates+=instructionFiles.length;if(instructionFiles.length)autoStats.agent++;
     const team=teamList.join(", ");
-    if(result.agent_tree?.length)logAuto("Recursive agent tree",result.agent_tree.map(x=>x.role+" ← "+(x.parent||"principal")).join(" · "));
+    if(result.agent_tree?.length)logAuto("Recursive agent tree",result.agent_tree.map(x=>x.role+" ← "+(x.parent_role||x.parent||"principal")).join(" · "));
     logAuto(result.pull_request?"Draft improvement prepared":"Improvement cycle complete",result.category+": "+(result.goal||result.summary)+" · "+(result.research_count||0)+" web sources · "+team,result.pull_request,result.number);
     $("#autoStatus").textContent="Cycle "+autoCycle+" complete. "+(result.pull_request?"Draft PR #"+result.number+" is ready for review.":"No code proposal was created.");
    }catch(error){
