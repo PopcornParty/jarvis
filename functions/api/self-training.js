@@ -1,5 +1,5 @@
 import {getSession,json} from "../lib/security.js";
-import {getModelProvider,hasExternalModel} from "../lib/model-provider.js";
+import {getModelProvider,hasExternalModel,isModelQuotaError} from "../lib/model-provider.js";
 import {AGENT_ROLES,normaliseEnabledRoles,AGENT_ROLE_GUIDANCE} from "../lib/agents.js";
 import {retrieveKnowledge} from "../lib/knowledge.js";
 import {PRINCIPAL_CONSTITUTION} from "../lib/principal.js";
@@ -31,7 +31,7 @@ export async function call(env,model,messages,max_tokens=1100){
   }catch(error){
    lastError=error;
    const message=String(error?.message||error);
-   if(error?.code==="AI_QUOTA_EXHAUSTED"||/CLOUDFLARE_AI_QUOTA_EXHAUSTED|4006|daily free allocation|used up your daily free allocation|neurons/i.test(message)){
+   if(isModelQuotaError(error)){
     const quotaError=Error("CLOUDFLARE_AI_QUOTA_EXHAUSTED: Workers AI daily free allocation is exhausted. No model fallback can use this same exhausted allocation. Wait for the daily reset or configure a separately funded/available inference provider.");
     quotaError.code="AI_QUOTA_EXHAUSTED";throw quotaError;
    }
@@ -49,7 +49,7 @@ async function callWithFallback(env,models,messages,maxTokens,onFallback=async()
   try{return {model:models[i],response:await call(env,selectedModels[i],messages,maxTokens)};}
   catch(error){
    lastError=error;
-   if(error?.code==="AI_QUOTA_EXHAUSTED"||/4006|daily free allocation|neurons/i.test(String(error?.message||error)))throw error;
+   if(isModelQuotaError(error))throw error;
    if(i<selectedModels.length-1)await onFallback(selectedModels[i],selectedModels[i+1],error);
   }
  }
