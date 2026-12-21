@@ -39,8 +39,16 @@ jobs:
               core.info("No open PR matches the exact commit that passed CI.");
               return;
             }
-            if (pr.draft || pr.head.repo?.full_name?.toLowerCase() !== "popcornparty/jarvis") {
-              core.info("Draft or external PR; refusing automatic merge.");
+            if (pr.draft || pr.head.repo?.full_name?.toLowerCase() !== "popcornparty/jarvis" ||
+                pr.user?.login?.toLowerCase() !== "popcornparty") {
+              core.info("Draft, external, or non-owner PR; refusing automatic merge.");
+              return;
+            }
+            const changed = await github.rest.pulls.listFiles({ owner, repo, pull_number: pr.number, per_page: 100 });
+            const safePath = /^(public\/(agents\.js|styles\.css)|functions\/lib\/(agents|knowledge|principal|specialists|identity|skills)(\.test)?\.js)$/;
+            if (!changed.data.length || changed.data.length > 5 ||
+                changed.data.some(file => file.status !== "modified" || !safePath.test(file.filename))) {
+              core.setFailed("The self-improvement PR changed files outside the approved non-security AI modules.");
               return;
             }
             const checks = await github.rest.checks.listForRef({ owner, repo, ref: run.head_sha, per_page: 100 });
