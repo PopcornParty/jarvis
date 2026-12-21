@@ -74,3 +74,26 @@ test("help me plan is not mistaken for the capabilities menu",()=>{
  assert.equal(result.intent,"planning");
  assert.equal(result.planType,"building");
 });
+
+test("independent planner advances when a step is completed",()=>{
+ const plan=runCoreEngine("Make a plan for testing my app");
+ const result=runCoreEngine("step 1 done",{history:[{role:"assistant",content:plan.reply}]});
+ assert.equal(result.intent,"planning-progress");
+ assert.equal(result.completedStep,1);
+ assert.match(result.reply,/step 2:/);
+ assert.match(result.reply,/Run the simplest happy-path journey/);
+});
+
+test("independent planner gives a recovery path when a step is blocked",()=>{
+ const plan=runCoreEngine("Make a plan for testing my app");
+ const result=runCoreEngine("step 3 failed",{history:[{role:"assistant",content:plan.reply}]});
+ assert.equal(result.intent,"planning-recovery");
+ assert.equal(result.blockedStep,3);
+ assert.match(result.reply,/split this step into a smaller check/);
+ assert.match(result.reply,/other plan steps stay unchanged/);
+});
+
+test("planner does not invent progress without a prior plan",()=>{
+ const result=runCoreEngine("step 2 done");
+ assert.equal(result.intent,"unsupported");
+});
