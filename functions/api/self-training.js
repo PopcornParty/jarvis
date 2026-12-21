@@ -64,7 +64,7 @@ export async function onRequestGet({request,env}){
  }catch(error){console.error("[JARVIS self-training GET]",error?.message||error);return reply({error:"Self-training history is unavailable. Apply migration 0007_self_training.sql."},503);}
 }
 export async function onRequestPost({request,env}){
- const auth=await owner(request,env);if(auth.error)return auth.error;
+ const auth=await safeOwner(request,env);if(auth.error)return auth.error;
  if(!env.AI||typeof env.AI.run!=="function")return reply({error:"Workers AI is not configured."},503);
  let body;try{body=await request.json()}catch{return reply({error:"Invalid JSON body."},400);}
  const runId=clean(body?.runId,64);if(!/^[a-f0-9-]{16,64}$/i.test(runId))return reply({error:"A valid run identifier is required."},400);
