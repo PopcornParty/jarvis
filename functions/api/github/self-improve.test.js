@@ -3,8 +3,8 @@ import assert from "node:assert/strict";
 import {allowedPath,parseChanges} from "./self-improve.js";
 
 test("self-improvement accepts application and test source but blocks security and deployment files",()=>{
- assert.equal(allowedPath("public/app.js"),true);
- assert.equal(allowedPath("public/index.html"),true);
+ assert.equal(allowedPath("public/app.js"),false);
+ assert.equal(allowedPath("public/index.html"),false);
  assert.equal(allowedPath("public/styles.css"),true);
  assert.equal(allowedPath("public/agents.js"),true);
  assert.equal(allowedPath("functions/lib/agents.js"),true);
