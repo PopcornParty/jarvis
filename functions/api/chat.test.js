@@ -11,14 +11,14 @@ test("no-provider fallback accurately says no model request was sent",()=>{
 
 test("provider failure fallback never claims no request was sent",()=>{
  const reply=coreFallback(unsupported,{providerAttempted:true,error:new Error("temporary failure")});
- assert.match(reply,/attempted the configured Cloudflare Workers AI provider/);
+ assert.match(reply,/Cloudflare Workers AI provider did not return a usable answer/);
  assert.doesNotMatch(reply,/haven't sent it to Cloudflare/);
 });
 
 test("quota fallback explicitly reports exhausted allocation",()=>{
  const reply=coreFallback(unsupported,{providerAttempted:true,error:new Error("CLOUDFLARE_AI_QUOTA_EXHAUSTED")});
- assert.match(reply,/allocation is exhausted/);
- assert.match(reply,/stopped further model calls/);
+ assert.match(reply,/out of quota/);
+ assert.match(reply,/stopped further calls to that allocation/);
 });
 
 test("chat selects the matching persistent skill lesson",()=>{
