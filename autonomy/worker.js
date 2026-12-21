@@ -76,7 +76,8 @@ export async function runScheduledCycle(env,now=Date.now()){
   const cases=benchmark(),prior=previous?.metrics_json?JSON.parse(previous.metrics_json):null;
   const skillLearning=await updateSkillLearning(env.DB,target.device_id,since,now);
   const cycle=evaluateImprovementCycle({feedback:feedbackRows.results||[],benchmark:cases,previous:prior});
-  const runtimeEvidence=await collectRuntimeEvidence(env.DB);\n  const checks=runSpecialistChecks({intent:"research self-improvement",changedFiles:["functions/api","functions/lib","public/app.js","migrations"],benchmark:cases,feedback:feedbackRows.results||[],safeguards:{ownerScoped:true,codeChangesDisabled:true,dataSchemaChecked:runtimeEvidence.ready,apiContractChecked:true}});
+  const runtimeEvidence=await collectRuntimeEvidence(env.DB);
+  const checks=runSpecialistChecks({intent:"research self-improvement",changedFiles:["functions/api","functions/lib","public/app.js","migrations"],benchmark:cases,feedback:feedbackRows.results||[],safeguards:{ownerScoped:true,codeChangesDisabled:true,dataSchemaChecked:runtimeEvidence.ready}});
   const skillBenchmarks=compareSkillBenchmarks(summarizeSkillBenchmarks(cases),prior?.skillBenchmarks||[]);
   const metrics={...cycle.metrics,benchmark:cases,skillBenchmarks,skillLearning,runtimeEvidence,scheduled:true};
   const decision={...cycle.decision,codeChangesAllowed:false};
