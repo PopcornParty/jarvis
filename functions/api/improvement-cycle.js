@@ -93,7 +93,7 @@ export async function onRequestPost({request,env}){
   const benchmark=runBenchmarks();
   const previousMetrics=previous?.metrics_json?JSON.parse(previous.metrics_json):null;
   const cycle=evaluateImprovementCycle({feedback:feedbackRows.results||[],benchmark,previous:previousMetrics});
-  const runtimeEvidence=await collectRuntimeEvidence(env.DB);\n  const checks=runSpecialistChecks({intent:"research self-improvement",changedFiles:["functions/api","functions/lib","public/app.js","migrations"],benchmark,feedback:feedbackRows.results||[],safeguards:{ownerScoped:true,codeChangesDisabled:true,dataSchemaChecked:runtimeEvidence.ready,apiContractChecked:true}});
+  const runtimeEvidence=await collectRuntimeEvidence(env.DB);\n  const checks=runSpecialistChecks({intent:"research self-improvement",changedFiles:["functions/api","functions/lib","public/app.js","migrations"],benchmark,feedback:feedbackRows.results||[],safeguards:{ownerScoped:true,codeChangesDisabled:true,dataSchemaChecked:runtimeEvidence.ready}});
   const id=crypto.randomUUID(),now=Date.now();
   const learnedNow=await updateSkillLearning(env.DB,auth.session.github_login,auth.deviceId,since,now);
   const skillBenchmarks=compareSkillBenchmarks(summarizeSkillBenchmarks(benchmark),previousMetrics?.skillBenchmarks||[]);
