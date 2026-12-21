@@ -68,4 +68,52 @@
   }catch(error){$("#agentSettingsStatus").textContent=error.message}
   finally{button.disabled=false}
  });
+
+ const trainingButton=$("#startSpecialistTraining");
+ const trainingStatus=$("#specialistTrainingStatus");
+ const trainingProgress=$("#specialistTrainingProgress");
+ let trainingBusy=false,trainingPoll=null;
+ function renderTrainingProgress(progress){
+  if(!trainingProgress||!progress)return;
+  trainingProgress.replaceChildren();
+  const summary=document.createElement("p");summary.className="tool-help";
+  summary.textContent=(progress.completed||0)+" / "+(progress.planned||0)+" specialists trained";
+  trainingProgress.append(summary);
+  for(const agent of (progress.agents||[])){
+   const card=document.createElement("article");card.className="result-card";
+   const title=document.createElement("b");title.textContent=labels[agent.role]||agent.role;
+   const detail=document.createElement("p");detail.textContent=agent.message||agent.status||"Queued";
+   const meta=document.createElement("small");meta.textContent=agent.status==="completed"?"PROFILE SAVED":agent.status==="failed"?"TRAINING FAILED":agent.status==="running"?"TRAINING…":"QUEUED";
+   card.append(title,detail,meta);trainingProgress.append(card);
+  }
+ }
+ async function refreshSpecialistTraining(){
+  try{
+   const data=await api("/api/specialist-training");
+   renderTrainingProgress({planned:data.profiles.length,completed:data.profiles.length,agents:data.profiles.map(p=>({role:p.role,status:"completed",message:"Version "+p.version+" · "+p.status+" · "+p.successful_runs+" evaluated successful runs"}))});
+   if(!data.profiles.length&&trainingStatus)trainingStatus.textContent="No specialist profiles have been trained yet. Press START TRAINING.";
+  }catch(error){if(trainingStatus)trainingStatus.textContent=error.message}
+ }
+ async function startSpecialistTraining(){
+  if(trainingBusy)return;
+  trainingBusy=true;trainingButton.disabled=true;
+  const progressId=crypto.randomUUID();
+  trainingStatus.textContent="Preparing the enabled specialist team…";
+  renderTrainingProgress({planned:0,completed:0,agents:[]});
+  let seen=0;
+  trainingPoll=setInterval(async()=>{
+   try{
+    const snap=await api("/api/agent-progress?id="+encodeURIComponent(progressId));
+    if(snap.progress&&snap.progress.sequence>=seen){seen=snap.progress.sequence;renderTrainingProgress(snap.progress);trainingStatus.textContent=snap.progress.message||"Training specialists…";}
+   }catch{}
+  },850);
+  try{
+   const result=await api("/api/specialist-training",{method:"POST",body:JSON.stringify({progressId})});
+   renderTrainingProgress({planned:result.planned,completed:result.completed,agents:result.results.map(x=>({role:x.role,status:x.ok?"completed":"failed",message:x.ok?"Profile saved · version "+x.version:x.error}))});
+   trainingStatus.textContent=result.failed===0?"Training complete. All "+result.completed+" enabled specialist profiles were saved.":"Training finished with "+result.completed+" successful and "+result.failed+" failed profiles. You can retry to refresh the failures.";
+  }catch(error){trainingStatus.textContent="Training could not complete: "+error.message}
+  finally{if(trainingPoll)clearInterval(trainingPoll);trainingPoll=null;trainingBusy=false;trainingButton.disabled=false}
+ }
+ trainingButton?.addEventListener("click",startSpecialistTraining);
+ window.addEventListener("jarvis:show-train",refreshSpecialistTraining);
 })();
