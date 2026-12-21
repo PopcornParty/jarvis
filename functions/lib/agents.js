@@ -91,8 +91,9 @@ export async function runMultiAgent(env,messages,lessons=[],options={}){
      const task=clip(t.task,1200).trim(),role=clip(t.role,48).toLowerCase().replace(/[^a-z0-9 -]/g,"").trim().replace(/\s+/g,"-");
      const guidance=clip(t.guidance||("You are a task-specific "+(role||"specialist")+" agent. "+task+" Provide evidence, assumptions and measurable acceptance checks."),1000).trim();
      if(!task||!guidance||!role){await emit("delegation-skipped","Rejected incomplete child proposal from "+parent.role+" (task="+Boolean(task)+", guidance="+Boolean(guidance)+", role="+Boolean(role)+").");continue;}
-     const id=clip(t.id||("child-"+(agents.length+candidates.length+1)),40).replace(/[^a-z0-9_-]/gi,"")||("child-"+(agents.length+candidates.length+1));
-     const duplicate=agents.find(x=>x.id===id||x.parent===parent.id&&x.role===role);if(duplicate){await emit("delegation-skipped","Rejected duplicate child proposal from "+parent.role+" (id="+id+", role="+role+", existing="+duplicate.id+"/"+duplicate.role+", parent="+String(parent.id)+").");continue;}
+     let id=clip(t.id||("child-"+(agents.length+candidates.length+1)),40).replace(/[^a-z0-9_-]/gi,"")||("child-"+(agents.length+candidates.length+1));
+     const duplicate=agents.find(x=>x.parent===parent.id&&x.role===role&&String(x.task||"").trim().toLowerCase()===task.toLowerCase());if(duplicate){await emit("delegation-skipped","Rejected repeated task from "+parent.role+".");continue;}
+     if(agents.some(x=>x.id===id))id="child-"+(agents.length+candidates.length+1);
      const child={id,role,guidance,task,success:clip(t.success,300),parent_result:clip(parent.output,5000),depth:parent.depth+1,parent:parent.id};
      candidates.push(child);agents.push({id,role,parent:parent.id,depth:child.depth,status:"queued",task});
      await emit("agent-created","Created child agent "+role+" from "+parent.role+".");
