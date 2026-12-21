@@ -87,7 +87,7 @@ export async function runMultiAgent(env,messages,lessons=[],options={}){
     ],650,0.1);
     const parsed=parseJson(raw);if(!Array.isArray(parsed?.tasks))continue;
     for(const t of parsed.tasks.slice(0,2)){
-     if(agents.length+candidates.length>=MAX_AGENTS)break;
+     if(agents.length>=MAX_AGENTS)break;
      const task=clip(t.task,1200).trim(),guidance=clip(t.guidance,1000).trim(),role=clip(t.role,48).toLowerCase().replace(/[^a-z0-9 -]/g,"").trim().replace(/\s+/g,"-");
      if(!task||!guidance||!role)continue;
      const id=clip(t.id||("child-"+(agents.length+candidates.length+1)),40).replace(/[^a-z0-9_-]/gi,"")||("child-"+(agents.length+candidates.length+1));
