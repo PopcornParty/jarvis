@@ -278,7 +278,8 @@ if(fullImproveButton){
      fullRunActive=false;fullImproveButton.disabled=false;$("#fullImproveOrb").classList.remove("active");
      fullStatus.textContent=run.status==="completed"?"TRAINING RESTORED · "+(run.summary||"The saved training run completed."):"PREVIOUS RUN "+String(run.status||"ended").toUpperCase()+" · "+(run.summary||"The run is no longer active.");
      if(run.status==="failed")fullLogLine("PREVIOUS RUN FAILED",run.summary||"The saved run failed.");
-    }else if(!fullRequestInFlight&&run.status!=="running"&&fullLog.childElementCount===0){
+    }else if(!fullRequestInFlight&&run.status!=="running"){
+     fullRunActive=false;fullImproveButton.disabled=false;$("#fullImproveOrb").classList.remove("active");
      fullStatus.textContent="LATEST RUN · "+String(run.status||"unknown").toUpperCase()+" · "+(run.summary||"No saved summary.");
     }
    }
