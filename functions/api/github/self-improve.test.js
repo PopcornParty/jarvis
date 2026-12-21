@@ -128,7 +128,7 @@ test("recursive research team creates, runs and logs child and grandchild agents
   parents:[{role:"Code Auditor",report:"Found an API contract issue.",status:"completed"}],
   repoMap:"functions/lib/agents.js",codeContext:"export const example = true;",
   maxAgents:8,maxDepth:3,
-  onProgress:event=>events.push(event),
+  onProgress:(stage,message,extra={})=>events.push({stage,message,...extra}),
   modelCall:async(messages)=>{
    const system=messages[0]?.content||"";
    if(system.includes("delegation supervisor")){
