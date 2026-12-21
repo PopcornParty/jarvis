@@ -3,7 +3,10 @@ import assert from "node:assert/strict";
 import {allowedPath,parseChanges} from "./self-improve.js";
 
 test("self-improvement only accepts safe source files",()=>{
- assert.equal(allowedPath("public/app.js"),true);
+ assert.equal(allowedPath("public/app.js"),false);
+ assert.equal(allowedPath("public/index.html"),false);
+ assert.equal(allowedPath("public/styles.css"),true);
+ assert.equal(allowedPath("public/agents.js"),true);
  assert.equal(allowedPath("functions/lib/agents.js"),true);
  assert.equal(allowedPath("functions/api/chat.js"),false);
  assert.equal(allowedPath("functions/lib/agents.js"),true);
