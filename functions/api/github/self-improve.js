@@ -2,12 +2,11 @@ import { getSession, json } from "../../lib/security.js";
 
 const GH="https://api.github.com";
 const MAX_FILES=3, MAX_FILE_CHARS=120000;
-const BLOCKED=/^(functions\/api\/(auth|github|security)|functions\/lib\/security\.js|migrations\/|\.github\/|package\.json|package-lock\.json|wrangler\.toml|\.dev\.vars|public\/(app\.js|index\.html)$)/i;
+const BLOCKED=/^(functions\/api\/|functions\/lib\/security\.js$|migrations\/|\.github\/|package(?:-lock)?\.json$|wrangler\.toml$|\.dev\.vars$|\.env|secrets?\/|public\/(?:app\.js|index\.html)$)/i;
 function allowedPath(path){
- return typeof path==="string" && path.length<=240 && !path.startsWith("/") &&
-  !path.split("/").includes("..") && !BLOCKED.test(path) &&
-  (/^public\/.*\.(js|css|html)$/.test(path) ||
-   /^functions\/lib\/(agents|knowledge|principal)\.js$/.test(path));
+ if(typeof path!=="string"||path.length>240||path.startsWith("/")||path.split("/").includes("..")||BLOCKED.test(path))return false;
+ return /^public\/(?:agents\.js|styles\.css)$/.test(path)||
+  /^functions\/lib\/(?:agents|knowledge|principal|specialists|identity|skills)(?:\.test)?\.js$/.test(path);
 }
 function parseChanges(raw){
  if(typeof raw!=="string")return null;
@@ -123,7 +122,7 @@ async function discoverAutonomousGoal(env,token,repo,tree,candidates,onProgress=
  await onProgress("research","Searching current AI engineering guidance and reading the live JARVIS source.");
  const [sources,files]=await Promise.all([
   searchWeb(query),
-  Promise.all(candidates.filter(p=>["functions/api/chat.js","functions/lib/agents.js","functions/lib/specialists.js","functions/api/github/self-improve.js","public/app.js","public/agents.js","package.json"].includes(p)).slice(0,7).map(async path=>{
+  Promise.all(candidates.filter(p=>["functions/lib/agents.js","functions/lib/specialists.js","functions/lib/knowledge.js","functions/lib/principal.js","functions/lib/identity.js","functions/lib/skills.js","public/agents.js","public/styles.css"].includes(p)).slice(0,7).map(async path=>{
    try{const file=await gh(token,"/repos/"+repo+"/contents/"+path+"?ref="+encodeURIComponent(tree.sha));return {path,content:decodeGitHubFile(file).slice(0,14000)}}catch{return null}
   }))
  ]);
