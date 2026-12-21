@@ -348,6 +348,25 @@ if(fullImproveButton){
  setInterval(()=>refreshFullTraining(true),10000);
 }
 
+const evidenceCycleButton=$("#runEvidenceCycle");
+if(evidenceCycleButton){
+ evidenceCycleButton.addEventListener("click",async()=>{
+  evidenceCycleButton.disabled=true;
+  const status=$("#autoStatus");
+  if(status)status.textContent="Running the independent benchmark, reviewing saved feedback and assigning specialist checks…";
+  try{
+   const result=await api("/api/improvement-cycle",{method:"POST",body:JSON.stringify({})});
+   const m=result.metrics||{},d=result.decision||{};
+   const summary="Benchmark "+m.benchmarkPassed+"/"+m.benchmarkCases+" passed · feedback "+m.helpfulCount+" helpful / "+m.needsWorkCount+" needs work · "+(d.promotion||"blocked");
+   logAuto("EVIDENCE CYCLE COMPLETE",summary+" · "+(result.rolesUsed||[]).length+" specialist review roles assigned. No code was generated.");
+   if(status)status.textContent=summary+". "+(result.message||"Evidence recorded in D1.");
+   const log=$("#autoLog");if(log)renderAuto();
+  }catch(error){
+   if(status)status.textContent="Evidence cycle could not complete: "+error.message;
+   logAuto("EVIDENCE CYCLE FAILED",error.message);
+  }finally{evidenceCycleButton.disabled=false;}
+ });
+}
 function clock(){$("#clock").textContent=new Intl.DateTimeFormat(undefined,{hour:"2-digit",minute:"2-digit",second:"2-digit",hour12:false}).format(new Date())}clock();setInterval(clock,1000);
 async function init(){try{const d=await api("/api/health");$("#healthValue").textContent=d.status==="ok"?"ONLINE":"CHECK";$("#providerValue").textContent="DISABLED · NO TOKEN METER";$("#systemStatus").textContent=d.engine==="independent-core"?"CORE ONLINE":"CHECK SYSTEM";$("#statusDot").classList.toggle("online",d.status==="ok");$("#coreMessage").textContent="Independent core · no metered AI usage";$("#researchState").textContent=d.capabilities?.webResearch?"READY":"OFFLINE";for(const id of ["autoStart","runFullSelfImprove","selfImproveCode"]){const button=$("#"+id);if(button){button.disabled=true;button.title="Model-based training and autonomous code generation are unavailable in no-token mode.";}}const autoStatus=$("#autoStatus");if(autoStatus)autoStatus.textContent="No-token mode is active. Deterministic core tools remain available; model-based self-training and autonomous code generation are disabled.";const fullStatus=$("#fullImproveStatus");if(fullStatus)fullStatus.textContent="Unavailable in no-token mode: this workflow requires language-model inference. Your database, memory and GitHub file workspace remain available.";}catch{$("#healthValue").textContent="UNREACHABLE";$("#systemStatus").textContent="OFFLINE"}const connected=await refreshAuth();if(connected)await loadChatHistory()}
 init();
