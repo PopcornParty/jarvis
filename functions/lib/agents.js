@@ -27,7 +27,7 @@ export const AGENT_ROLE_GUIDANCE={
  "devops-engineer":"Review deployment configuration, CI, observability, rollback, environment variables and operational reliability."
 };
 const ROLE_DEFAULT_MODELS={
- architect:"@cf/zai-org/glm-4.7-flash","domain-expert":"@cf/zai-org/glm-4.7-flash","user-advocate":"@cf/zai-org/glm-4.7-flash",
+ architect:"@cf/qwen/qwen3.8-27b","domain-expert":"@cf/meta/llama-3.3-70b-instruct-fp8-fast","user-advocate":"@cf/meta/llama-3.3-70b-instruct-fp8-fast",
  "implementation-specialist":"@cf/qwen/qwen2.5-coder-32b-instruct","performance-engineer":"@cf/qwen/qwen2.5-coder-32b-instruct","data-engineer":"@cf/qwen/qwen2.5-coder-32b-instruct","api-integrator":"@cf/qwen/qwen2.5-coder-32b-instruct",
  "research-analyst":"@cf/meta/llama-3.3-70b-instruct-fp8-fast","documentation-writer":"@cf/meta/llama-3.3-70b-instruct-fp8-fast",
  critic:"@cf/mistralai/mistral-small-3.1-24b-instruct","security-reviewer":"@cf/mistralai/mistral-small-3.1-24b-instruct","test-engineer":"@cf/mistralai/mistral-small-3.1-24b-instruct","fact-checker":"@cf/mistralai/mistral-small-3.1-24b-instruct","accessibility-reviewer":"@cf/mistralai/mistral-small-3.1-24b-instruct","devops-engineer":"@cf/mistralai/mistral-small-3.1-24b-instruct"
@@ -78,10 +78,11 @@ export async function runMultiAgent(env,messages,lessons=[],options={}){
   async function lane(){while(true){
    const item=batch[cursor++];if(!item)return;
    const a=agents.find(x=>x.id===item.id);if(!a)continue;
-   a.status="running";await emit("agent-start",a.role+" started"+(a.parent?" (delegated by "+a.parent+")":"")+".");
+   const assignedModel=modelFor(env,item.role);a.model=assignedModel;
+   a.status="running";await emit("agent-start",a.role+" started on "+assignedModel+".");
    try{
     const prompt=["You are a task-specific JARVIS specialist agent. You are a real model invocation assigned one bounded task.",sharedSystem,formatSpecialistContext(specialistTraining.get(item.role)),item.guidance||AGENT_ROLE_GUIDANCE[item.role]||("Act as a specialist in "+item.role+"."),"Complete only your assignment. Be rigorous and honest. Do not claim browsing, testing, execution or file changes unless actually performed. Identify evidence, assumptions and unresolved risks.",prefs.length?"Relevant owner preference context:\n"+prefs.join("\n"):""].join("\n\n");
-    const output=await timed(ask(env,modelFor(env,item.role),[{role:"system",content:prompt},{role:"user",content:"Overall goal:\n"+plan.goal+"\nYour assignment:\n"+item.task+"\nSuccess criteria:\n"+item.success+"\nParent agent findings:\n"+(item.parent_result||"No parent result supplied.")+"\nContext:\n"+context}],1200));
+    const output=await timed(ask(env,assignedModel,[{role:"system",content:prompt},{role:"user",content:"Overall goal:\n"+plan.goal+"\nYour assignment:\n"+item.task+"\nSuccess criteria:\n"+item.success+"\nParent agent findings:\n"+(item.parent_result||"No parent result supplied.")+"\nContext:\n"+context}],1200));
     a.status="completed";completed++;results.push({...item,output});await emit("agent-complete",a.role+" completed its assigned task.");
    }catch(e){a.status="failed";failed++;results.push({...item,output:"",error:clip(e?.message||e,220)});await emit("agent-failed",a.role+" failed: "+clip(e?.message||e,160));}
   }}
@@ -108,6 +109,6 @@ export async function runMultiAgent(env,messages,lessons=[],options={}){
   if(quality.score!==null&&quality.score<8&&quality.issues.length){const revised=await ask(env,master,[{role:"system",content:"Fix every material issue in this answer. Do not invent facts or actions. Return only the final answer."},{role:"user",content:"Request:\n"+latest+"\nDraft:\n"+draft+"\nCorrections:\n"+quality.issues.join("\n")}],1900,0.1);if(revised)reply=revised;}
  }catch(e){quality.issues.push("Independent final audit unavailable.");}
  const stats={planned:agents.length,completed,failed,duration_ms:Date.now()-startedAt,generations:0,children:0,parallel_principal:true,concurrency};
- await emit("complete","Principal completed the run: "+completed+" agents succeeded, "+failed+" failed, "+stats.children+" specialists in one flat team.",{status:"completed",...stats,workers:scored.map(x=>({id:x.id,role:x.role,status:x.output?"completed":"failed",quality_score:x.score,parent:x.parent||null,depth:x.depth||0}))});
- return {reply,mode:"master-orchestrated",principal_analysis:principalAnalysis,plan:{goal:plan.goal,strategy:plan.strategy,task_count:plan.tasks.length},workers:scored.map(x=>({id:x.id,role:x.role,status:x.output?"completed":"failed",quality_score:x.score,parent:x.parent||null,depth:x.depth||0})),agents:agents.map(x=>({...x})),stats,quality:{status:quality.score===null?"not-scored":quality.score>=8?"passed":"revised",score:quality.score,issues:quality.issues}};
+ await emit("complete","Principal completed the run: "+completed+" agents succeeded, "+failed+" failed, "+stats.children+" specialists in one flat team.",{status:"completed",...stats,workers:scored.map(x=>({id:x.id,role:x.role,model:x.model||modelFor(env,x.role),status:x.output?"completed":"failed",quality_score:x.score,parent:x.parent||null,depth:x.depth||0}))});
+ return {reply,mode:"master-orchestrated",principal_analysis:principalAnalysis,plan:{goal:plan.goal,strategy:plan.strategy,task_count:plan.tasks.length},workers:scored.map(x=>({id:x.id,role:x.role,model:x.model||modelFor(env,x.role),status:x.output?"completed":"failed",quality_score:x.score,parent:x.parent||null,depth:x.depth||0})),agents:agents.map(x=>({...x})),stats,quality:{status:quality.score===null?"not-scored":quality.score>=8?"passed":"revised",score:quality.score,issues:quality.issues}};
 }
