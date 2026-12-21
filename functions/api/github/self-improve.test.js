@@ -28,7 +28,7 @@ test("self-improvement rejects malformed, empty and oversized patches",()=>{
 test("self-improvement accepts a bounded set of unique safe file changes",()=>{
  const patch=parseChanges(JSON.stringify({summary:"Fix a UI issue",changes:[{path:"public/styles.css",content:"console.log('fixed')"}]}));
  assert.equal(patch.summary,"Fix a UI issue");
- assert.deepEqual(patch.changes.map(x=>x.path),["public/app.js"]);
+ assert.deepEqual(patch.changes.map(x=>x.path),["public/styles.css"]);
  assert.equal(parseChanges(JSON.stringify({changes:[{path:"public/styles.css",content:"x"},{path:"public/styles.css",content:"y"}]})),null);
  assert.equal(parseChanges(JSON.stringify({changes:[{path:"functions/api/auth/github.js",content:"bad"}]})),null);
 });
