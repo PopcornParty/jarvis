@@ -1,6 +1,6 @@
 # JARVIS scheduled autonomy worker
 
-This separate Cloudflare Worker is the scheduled D1 runtime that Pages Functions do not provide directly. It runs every six hours, scopes processing to the authorised PopcornParty owner and existing device IDs, evaluates the same eight deterministic core benchmarks, aggregates up to 500 recent feedback ratings per device, compares with the prior cycle, and records a run in `jarvis_improvement_runs`.
+This separate Cloudflare Worker is the scheduled D1 runtime that Pages Functions do not provide directly. It runs every six hours, scopes processing to the authorised PopcornParty owner and existing device IDs, evaluates the same eight deterministic core benchmarks, aggregates up to 500 recent feedback ratings per device, compares with the prior cycle, and records a run in `jarvis_improvement_runs`. Feedback stores only a broad skill label (`calculations`, `planning`, `coding`, `research`, or `general`), not the user's prompt. Each scheduled run updates `jarvis_skill_learning` with per-skill helpful/needs-work counts and a deterministic review lesson. These lessons are guidance for review only; they do not rewrite specialist profiles or change code.
 
 It deliberately does not:
 - invoke Workers AI or any other model API;
