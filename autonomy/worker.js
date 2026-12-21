@@ -64,7 +64,8 @@ export async function runScheduledCycle(env,now=Date.now()){
   const skillLearning=await updateSkillLearning(env.DB,target.device_id,since,now);
   const cycle=evaluateImprovementCycle({feedback:feedbackRows.results||[],benchmark:cases,previous:prior});
   const checks=assignSpecialistChecks({intent:"research self-improvement",changedFiles:["functions/api","functions/lib","public/app.js","migrations"]});
-  const skillBenchmarks=compareSkillBenchmarks(summarizeSkillBenchmarks(cases),prior?.skillBenchmarks||[]);\n  const metrics={...cycle.metrics,benchmark:cases,skillBenchmarks,skillLearning,scheduled:true};
+  const skillBenchmarks=compareSkillBenchmarks(summarizeSkillBenchmarks(cases),prior?.skillBenchmarks||[]);
+  const metrics={...cycle.metrics,benchmark:cases,skillBenchmarks,skillLearning,scheduled:true};
   const decision={...cycle.decision,codeChangesAllowed:false};
   await env.DB.prepare("INSERT INTO jarvis_improvement_runs (id,github_login,device_id,protocol_version,metrics_json,decision_json,created_at) VALUES (?,?,?,?,?,?,?)").bind(crypto.randomUUID(),OWNER,target.device_id,1,JSON.stringify(metrics),JSON.stringify(decision),now).run();
   results.push({deviceId:target.device_id,benchmarkPassed:cycle.metrics.benchmarkPassed,benchmarkCases:cycle.metrics.benchmarkCases,feedbackCount:cycle.metrics.feedbackCount,rolesAssigned:checks.filter(x=>x.status==="assigned").length,promotion:decision.promotion,skillsUpdated:skillLearning.length,skillBenchmarks});
