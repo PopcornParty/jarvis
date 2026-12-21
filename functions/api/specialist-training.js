@@ -2,7 +2,7 @@ import {getSession} from "../lib/security.js";
 import {AGENT_ROLES,normaliseEnabledRoles,AGENT_ROLE_GUIDANCE} from "../lib/agents.js";
 import {retrieveKnowledge} from "../lib/knowledge.js";
 const response=(data,status=200)=>Response.json(data,{status,headers:{"Cache-Control":"no-store"}});
-const clean=(v,n)=>String(v??"").replace(/[\\u0000-\\u0008\\u000B\\u000C\\u000E-\\u001F]/g,"").slice(0,n).trim();
+const clean=(v,n)=>String(v??"").slice(0,n).trim();
 function textOf(r){for(const v of [r?.response,r?.choices?.[0]?.message?.content,r?.choices?.[0]?.text,r?.output_text,r?.result?.response]){if(typeof v==="string"&&v.trim())return v.trim();if(Array.isArray(v)){const s=v.map(x=>typeof x==="string"?x:x?.text||x?.content||"").join("").trim();if(s)return s;}}return "";}
 function parseProfile(raw){
  const s=String(raw||"").replace(/^\x60\x60\x60(?:json)?\s*/i,"").replace(/\s*\x60\x60\x60$/,"");
@@ -22,7 +22,7 @@ async function owner(request,env){
 }
 async function writeProgress(env,requestId,auth,progress){
  const now=Date.now();
- await env.DB.prepare("INSERT INTO agent_progress (request_id,github_login,device_id,payload,updated_at,expires_at) VALUES (?,?,?,?,?,?) ON CONFLICT(request_id) DO UPDATE SET payload=excluded.payload,updated_at=excluded.updated_at,expires_at=excluded.expires_at").bind(requestId,auth.session.github_login,auth.deviceId,JSON.stringify(progress),now,now+15*60*1000).run();
+ await env.DB.prepare("INSERT INTO agent_progress (request_id,github_login,device_id,payload,updated_at,expires_at) VALUES (?,?,?,?,?,?) ON CONFLICT(request_id) DO UPDATE SET payload=excluded.payload,updated_at=excluded.updated_at,expires_at=excluded.expires_at WHERE json_extract(excluded.payload,'$.sequence') >= json_extract(agent_progress.payload,'$.sequence')").bind(requestId,auth.session.github_login,auth.deviceId,JSON.stringify(progress),now,now+15*60*1000).run();
 }
 export async function onRequestGet({request,env}){
  const auth=await owner(request,env);if(auth.error)return auth.error;
