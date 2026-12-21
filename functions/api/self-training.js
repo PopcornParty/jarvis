@@ -45,8 +45,14 @@ async function owner(request,env){
  if(!env.DB)return {error:reply({error:"D1 database is not configured."},503)};
  return {session,deviceId};
 }
+async function safeOwner(request,env){
+ try{return await owner(request,env)}catch(error){
+  console.error("[JARVIS self-training auth]",error?.stack||error?.message||error);
+  return {error:reply({error:"Session validation failed inside the Worker. Please sign in again. ("+clean(error?.message||"unknown error",180)+")"},500)};
+ }
+}
 export async function onRequestGet({request,env}){
- const auth=await owner(request,env);if(auth.error)return auth.error;
+ const auth=await safeOwner(request,env);if(auth.error)return auth.error;
  try{
   const [profile,runs,agents]=await Promise.all([
    env.DB.prepare("SELECT version,prompt_text,strengths_json,weaknesses_json,updated_at FROM jarvis_master_profiles WHERE github_login=? AND device_id=?").bind(auth.session.github_login,auth.deviceId).first(),
