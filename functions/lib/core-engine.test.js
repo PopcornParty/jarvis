@@ -68,3 +68,9 @@ test("independent planner has specialised research and creator workflows",()=>{
  assert.equal(runCoreEngine("Make a plan for a YouTube video").planType,"video");
  assert.equal(runCoreEngine("Help me plan revision for biology").planType,"study");
 });
+
+test("help me plan is not mistaken for the capabilities menu",()=>{
+ const result=runCoreEngine("Help me plan building a website");
+ assert.equal(result.intent,"planning");
+ assert.equal(result.planType,"building");
+});
