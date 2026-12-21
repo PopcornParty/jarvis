@@ -9,6 +9,7 @@ async function saveChatHistory(){try{await api("/api/chat-history",{method:"POST
 async function loadChatHistory(){try{const data=await api("/api/chat-history");history=(data.messages||[]).map(item=>({role:item.role,content:item.content}));messages.replaceChildren();if(!history.length){addMessage("assistant","JARVIS online. How can I assist?","SYSTEM READY");return;}for(const item of history)addMessage(item.role,item.content);}catch(error){addMessage("assistant","I couldn't load the saved conversation. "+error.message,"HISTORY ERROR");}}
 function timeLabel(){return new Intl.DateTimeFormat(undefined,{hour:"2-digit",minute:"2-digit"}).format(new Date())}
 function addMessage(role,text,label){const row=document.createElement("div"),avatar=document.createElement("div"),wrap=document.createElement("div"),sender=document.createElement("span"),bubble=document.createElement("div"),stamp=document.createElement("span");row.className="message "+(role==="user"?"user-message":"assistant-message");avatar.className="avatar";avatar.textContent=role==="user"?"Y":"J";wrap.className="bubble-wrap";sender.className="sender";sender.textContent=role==="user"?"YOU":"JARVIS";bubble.className="bubble";bubble.textContent=text;stamp.className="message-time";stamp.textContent=label||timeLabel();wrap.append(sender,bubble,stamp);row.append(avatar,wrap);messages.append(row);messages.scrollTop=messages.scrollHeight;return bubble}
+function classifyFeedbackSkill(input){const s=String(input||"").toLowerCase();if(/\\b(calculate|math|equation|percent|percentage|sqrt|square root|\\d+\\s*[+*/^-]\\s*\\d+)\\b/.test(s))return "calculations";if(/\\b(plan|planning|organis|organize|schedule|steps|roadmap)\\b/.test(s))return "planning";if(/\\b(code|coding|program|debug|bug|repo|github|javascript|python|html|css|api)\\b/.test(s))return "coding";if(/\\b(research|sources|compare|investigate|look up|latest|find out)\\b/.test(s))return "research";return "general"}
 function addAgentFeedback(bubble){
  const wrap=bubble.parentElement;
  if(!wrap||wrap.querySelector(".agent-feedback"))return;
@@ -16,9 +17,10 @@ function addAgentFeedback(bubble){
  const helpful=document.createElement("button");helpful.type="button";helpful.className="control-button";helpful.textContent="HELPFUL";
  const improve=document.createElement("button");improve.type="button";improve.className="control-button";improve.textContent="NEEDS WORK";
  const status=document.createElement("small");status.className="tool-help";
- const send=async(rating,comment="")=>{
+ const previousUser=history.length>1?history.at(-2)?.content:"";const skill=classifyFeedbackSkill(previousUser);
+  const send=async(rating,comment="")=>{
   helpful.disabled=true;improve.disabled=true;
-  try{const result=await api("/api/agent-feedback",{method:"POST",body:JSON.stringify({rating,comment})});status.textContent="Feedback recorded for future independent evaluation."; }
+  try{const result=await api("/api/agent-feedback",{method:"POST",body:JSON.stringify({rating,comment,skill})});status.textContent="Feedback recorded for future independent evaluation."; }
   catch(error){status.textContent="Feedback could not be saved: "+error.message;helpful.disabled=false;improve.disabled=false;}
  };
  helpful.addEventListener("click",()=>send("helpful"));
