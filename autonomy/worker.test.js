@@ -15,7 +15,7 @@ test("scheduled cycle records benchmark and feedback evidence without code chang
  assert.equal(result.results[0].rolesAssigned,15);
  assert.equal(inserts.length,2);assert.equal(inserts[0][0],"skill");assert.match(inserts[0][6],/Needs-work ratings are higher/);
  const runInsert=inserts.find(x=>x.length===7);const metrics=JSON.parse(runInsert[4]),decision=JSON.parse(runInsert[5]);
- assert.equal(metrics.scheduled,true);
+ assert.equal(metrics.scheduled,true);assert.equal(metrics.skillBenchmarks.length,4);assert.equal(metrics.skillBenchmarks.find(x=>x.skill==="calculations").cases,3);
  assert.equal(decision.codeChangesAllowed,false);
 });
 test("scheduled cycle rejects missing database binding",async()=>{
