@@ -255,6 +255,47 @@ $("#autoClearLog").addEventListener("click",()=>{if(!confirm("Clear the saved im
 
 $("#submitCodeChange").addEventListener("click",async()=>{const repo=$("#repoSelect").value,path=$("#filePath").value.trim(),content=$("#codeEditor").value;if(!repo||!path||!content||!loadedFileSha||repo!==loadedFileRepo||path!==loadedFilePath){$("#codeStatus").textContent="Open the exact file you want to change before proposing an edit.";return}if(!confirm("Submit this file as a new branch and draft pull request in "+repo+"? Nothing will be merged automatically."))return;$("#submitCodeChange").disabled=true;$("#codeStatus").textContent="Creating branch and draft pull request…";try{const d=await api("/api/github/change",{method:"POST",body:JSON.stringify({repo,path,content,expectedSha:loadedFileSha,approved:true})});$("#codeStatus").textContent="Draft pull request created.";const a=document.createElement("a");a.href=d.pull_request;a.target="_blank";a.rel="noopener noreferrer";a.textContent="Open draft pull request #"+d.number;$("#codeResult").replaceChildren(a)}catch(e){$("#codeStatus").textContent=e.message}finally{$("#submitCodeChange").disabled=false}});
 
+
+// One-click full self-improvement: train specialists + master prompt, then update real GitHub code.
+const fullImproveButton=$("#runFullSelfImprove");
+if(fullImproveButton){
+ const fullStatus=$("#fullImproveStatus"),fullLog=$("#fullImproveLog");let fullRunActive=false;
+ function fullLogLine(title,detail,href){const row=document.createElement("div");row.className="auto-log-item";const heading=document.createElement("b");heading.textContent=title;const body=document.createElement("p");body.textContent=detail;row.append(heading,body);if(href){const a=document.createElement("a");a.href=href;a.target="_blank";a.rel="noopener noreferrer";a.textContent="Open GitHub update";row.append(a)}fullLog.append(row)}
+ fullImproveButton.addEventListener("click",async()=>{
+  if(fullRunActive)return;fullRunActive=true;fullImproveButton.disabled=true;fullLog.replaceChildren();
+  $("#fullImproveOrb").classList.add("active");$("#fullImproveAgents").textContent="…";$("#fullImproveSources").textContent="…";$("#fullImproveVersion").textContent="…";$("#fullImproveCode").textContent="…";
+  const runId=crypto.randomUUID(),progressId=crypto.randomUUID();let progressTimer=null,progressBusy=false,seenSequence=0;
+  try{
+   fullStatus.textContent="PHASE 1/2 · Researching, training every enabled specialist and improving the Master prompt…";
+   fullLogLine("SELF-TRAINING STARTED","JARVIS is auditing repository code, researching current guidance, training enabled specialist profiles, benchmarking models and independently reviewing its new Master prompt.");
+   const training=await api("/api/self-training",{method:"POST",body:JSON.stringify({runId})});
+   $("#fullImproveAgents").textContent=String(training.agents_trained)+" / "+String(training.agents_trained+training.agents_failed);
+   $("#fullImproveSources").textContent=String(training.sources_found);
+   $("#fullImproveVersion").textContent="v"+String(training.version);
+   fullLogLine("TRAINING COMPLETE",training.summary+" Independent prompt quality score: "+training.quality_score+"/10. Specialists trained: "+training.agents_trained+"; failed: "+training.agents_failed+".");
+   if(training.agents_failed>0)fullLogLine("TRAINING WARNING",training.agents_failed+" specialist(s) failed. Their failures are recorded; continuing with the successful training results.");
+   fullStatus.textContent="PHASE 2/2 · Master prompt saved. JARVIS is now auditing and changing its actual GitHub source code…";
+   fullLogLine("GITHUB CODE AUDIT STARTED","The autonomous coding team is selecting a safe improvement, implementing it and requesting CI-gated automatic merge.");
+   progressTimer=setInterval(async()=>{if(progressBusy)return;progressBusy=true;try{const snap=await api("/api/agent-progress?id="+encodeURIComponent(progressId));const p=snap.progress;for(const event of (p?.events||[])){if(event.sequence>seenSequence){seenSequence=event.sequence;fullLogLine(event.stage,event.message);}}}catch{}finally{progressBusy=false}},1200);
+   const code=await api("/api/github/self-improve",{method:"POST",body:JSON.stringify({repo:"PopcornParty/jarvis",autonomous:true,progressId})});
+   if(progressTimer){clearInterval(progressTimer);progressTimer=null;}
+   if(code.pending){$("#fullImproveCode").textContent="WAITING";fullStatus.textContent="TRAINING COMPLETE · An earlier code update is still awaiting CI. No duplicate update was created.";fullLogLine("CODE UPDATE WAITING",code.summary,code.pull_request);return;}
+   if(!code.pull_request)throw Error("Training completed, but JARVIS did not create a GitHub code update.");
+   $("#fullImproveCode").textContent="CI PENDING";fullLogLine("CODE UPDATE CREATED","PR #"+code.number+": "+code.goal+". Files: "+(code.files||[]).join(", ")+". Waiting for automated checks and merge.",code.pull_request);
+   fullStatus.textContent="TRAINING COMPLETE · GitHub PR #"+code.number+" is waiting for CI and automatic merge. SUCCESS will appear only after merge is confirmed.";
+   let merged=false;
+   for(let attempt=0;attempt<18;attempt++){
+    await new Promise(resolve=>setTimeout(resolve,10000));
+    const history=await api("/api/github/self-improve");
+    const found=(history.updates||[]).find(item=>Number(item.number)===Number(code.number));
+    if(found){merged=true;$("#fullImproveCode").textContent="MERGED";fullStatus.textContent="SUCCESS · Training completed and GitHub update #"+code.number+" was merged after CI.";fullLogLine("SUCCESS","JARVIS trained its specialists, improved its Master prompt and merged its tested code update.",found.url);break;}
+   }
+   if(!merged){$("#fullImproveCode").textContent="CI PENDING";fullStatus.textContent="TRAINING COMPLETE · Code update #"+code.number+" is still awaiting CI/merge. The page has not reported SUCCESS prematurely.";fullLogLine("AWAITING CI","The update remains queued. Check the GitHub PR for the latest workflow status.",code.pull_request);}
+  }catch(error){fullStatus.textContent="FAILED · "+error.message;fullLogLine("FAILED",error.message);if($("#fullImproveCode").textContent==="—")$("#fullImproveCode").textContent="FAILED";}
+  finally{if(progressTimer)clearInterval(progressTimer);fullRunActive=false;fullImproveButton.disabled=false;$("#fullImproveOrb").classList.remove("active");}
+ });
+}
+
 function clock(){$("#clock").textContent=new Intl.DateTimeFormat(undefined,{hour:"2-digit",minute:"2-digit",second:"2-digit",hour12:false}).format(new Date())}clock();setInterval(clock,1000);
 async function init(){try{const d=await api("/api/health");$("#healthValue").textContent=d.status==="ok"?"ONLINE":"CHECK";$("#providerValue").textContent=d.aiConfigured?"CONNECTED":"NOT CONFIGURED";$("#systemStatus").textContent=d.aiConfigured?"AI READY":"CORE OFFLINE";$("#statusDot").classList.toggle("online",Boolean(d.aiConfigured));$("#coreMessage").textContent=d.aiConfigured?"Intelligence system ready":"Awaiting AI connection";$("#researchState").textContent=d.capabilities?.webResearch?"READY":"OFFLINE"}catch{$("#healthValue").textContent="UNREACHABLE";$("#systemStatus").textContent="OFFLINE"}const connected=await refreshAuth();if(connected)await loadChatHistory()}
 init();
