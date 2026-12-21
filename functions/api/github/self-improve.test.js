@@ -3,7 +3,10 @@ import assert from "node:assert/strict";
 import {allowedPath,parseChanges} from "./self-improve.js";
 
 test("self-improvement only accepts safe source files",()=>{
- assert.equal(allowedPath("public/app.js"),true);
+ assert.equal(allowedPath("public/app.js"),false);
+ assert.equal(allowedPath("public/index.html"),false);
+ assert.equal(allowedPath("public/styles.css"),true);
+ assert.equal(allowedPath("public/agents.js"),true);
  assert.equal(allowedPath("functions/lib/agents.js"),true);
  assert.equal(allowedPath("functions/api/chat.js"),false);
  assert.equal(allowedPath("functions/lib/agents.js"),true);
@@ -19,14 +22,14 @@ test("self-improvement only accepts safe source files",()=>{
 test("self-improvement rejects malformed, empty and oversized patches",()=>{
  assert.equal(parseChanges("not json"),null);
  assert.equal(parseChanges(JSON.stringify({changes:[]})),null);
- assert.equal(parseChanges(JSON.stringify({changes:[{path:"public/app.js",content:"x".repeat(120001)}]})),null);
+ assert.equal(parseChanges(JSON.stringify({changes:[{path:"public/styles.css",content:"x".repeat(120001)}]})),null);
  assert.equal(parseChanges(JSON.stringify({changes:Array.from({length:4},(_,i)=>({path:"public/"+i+".js",content:"x"}))})),null);
 });
 test("self-improvement accepts a bounded set of unique safe file changes",()=>{
- const patch=parseChanges(JSON.stringify({summary:"Fix a UI issue",changes:[{path:"public/app.js",content:"console.log('fixed')"}]}));
+ const patch=parseChanges(JSON.stringify({summary:"Fix a UI issue",changes:[{path:"public/styles.css",content:"console.log('fixed')"}]}));
  assert.equal(patch.summary,"Fix a UI issue");
- assert.deepEqual(patch.changes.map(x=>x.path),["public/app.js"]);
- assert.equal(parseChanges(JSON.stringify({changes:[{path:"public/app.js",content:"x"},{path:"public/app.js",content:"y"}]})),null);
+ assert.deepEqual(patch.changes.map(x=>x.path),["public/styles.css"]);
+ assert.equal(parseChanges(JSON.stringify({changes:[{path:"public/styles.css",content:"x"},{path:"public/styles.css",content:"y"}]})),null);
  assert.equal(parseChanges(JSON.stringify({changes:[{path:"functions/api/auth/github.js",content:"bad"}]})),null);
 });
 

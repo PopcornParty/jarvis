@@ -175,6 +175,61 @@ $("#selfImproveCode").addEventListener("click",async()=>{
  finally{button.disabled=false}
 });
 
+
+const AUTO_STATE_KEY="jarvis_auto_improve_state";
+const autoGoals=[
+ {name:"Specialist agent development",goal:"Review the specialist role definitions, task-to-agent routing, team selection and agent evaluation. Improve the smaller specialist agents so each role has a clear purpose, knows when it should be selected, has concise task-specific instructions, and avoids overlap. Add or refine a role only where a real capability gap exists. Preserve the principal, critic, security reviewer, test engineer and independent auditor safeguards. Inspect existing tests and update relevant tests if needed."},
+ {name:"Knowledge and learning quality",goal:"Audit the curated knowledge retrieval and learning guidance. Improve how the principal and specialist agents retrieve relevant knowledge, apply owner-approved lessons safely, identify missing knowledge, and avoid treating retrieved content as instructions. Preserve existing behaviour and add regression tests where appropriate."},
+ {name:"User experience and reliability",goal:"Inspect the JARVIS user interface and ordinary application logic for concrete usability bugs, mobile layout issues, confusing status messages or reliability problems. Fix only clearly evidenced issues, preserve working features, and add safe regression coverage where practical."}
+];
+let autoRunning=false,autoPaused=false,autoStopRequested=false,autoCycle=0,autoStats={cycles:0,prs:0,agent:0,failed:0},autoLog=[];
+function readAutoState(){try{const s=JSON.parse(localStorage.getItem(AUTO_STATE_KEY)||"{}");autoStats={...autoStats,...(s.stats||{})};autoLog=Array.isArray(s.log)?s.log.slice(-30):[];}catch{}}
+function saveAutoState(){try{localStorage.setItem(AUTO_STATE_KEY,JSON.stringify({stats:autoStats,log:autoLog,updatedAt:Date.now()}))}catch{}}
+function renderAuto(){
+ $("#autoCycles").textContent=autoStats.cycles;$("#autoPrs").textContent=autoStats.prs;$("#autoAgent").textContent=autoStats.agent;$("#autoFailed").textContent=autoStats.failed;
+ $("#autoProgressBar").style.width=(autoCycle/autoGoals.length*100)+"%";
+ $("#autoOrb").classList.toggle("active",autoRunning&&!autoPaused);
+ $("#autoStart").disabled=autoRunning||autoCycle>=autoGoals.length;
+ $("#autoPause").disabled=!autoRunning;$("#autoPause").textContent=autoPaused?"RESUME":"PAUSE";
+ $("#autoStop").disabled=!autoRunning;
+ const log=$("#autoLog");log.replaceChildren();
+ if(!autoLog.length){const p=document.createElement("p");p.className="tool-help";p.textContent="Activity and draft pull requests will appear here.";log.append(p)}
+ for(const item of autoLog){const row=document.createElement("div");row.className="auto-log-item";const title=document.createElement("b");title.textContent=item.title;const detail=document.createElement("p");detail.textContent=item.detail;const time=document.createElement("small");time.textContent=item.time;row.append(title,detail,time);if(item.url){const a=document.createElement("a");a.href=item.url;a.target="_blank";a.rel="noopener noreferrer";a.textContent="Review draft PR #"+item.number;row.append(a)}log.append(row)}
+}
+function logAuto(title,detail,url="",number=""){autoLog.push({title,detail,url,number,time:new Date().toLocaleTimeString()});autoLog=autoLog.slice(-30);saveAutoState();renderAuto()}
+function waitIfPaused(){return new Promise(resolve=>{const poll=()=>{if(!autoPaused||autoStopRequested){resolve();return}setTimeout(poll,500)};poll()})}
+async function runAutoImprovement(){
+ if(autoRunning)return;
+ if(autoCycle>=autoGoals.length)autoCycle=0;
+ autoRunning=true;autoPaused=false;autoStopRequested=false;renderAuto();
+ logAuto("Improvement cycle started","JARVIS will inspect permitted source files and prepare a draft proposal. No protected files can be edited.");
+ try{
+  while(autoCycle<autoGoals.length&&!autoStopRequested){
+   await waitIfPaused();if(autoStopRequested)break;
+   const task=autoGoals[autoCycle];$("#autoStatus").textContent="Cycle "+(autoCycle+1)+"/"+autoGoals.length+": "+task.name;
+   logAuto("Inspecting: "+task.name,"Selecting relevant existing files and evaluating a focused change.");
+   try{
+    const result=await api("/api/github/self-improve",{method:"POST",body:JSON.stringify({repo:"PopcornParty/jarvis",goal:task.goal})});
+    autoStats.cycles++;autoStats.prs++;
+    if(result.files?.some(path=>path==="functions/lib/agents.js"))autoStats.agent++;
+    logAuto("Draft proposal created",result.summary+" · "+(result.files||[]).join(", "),result.pull_request,result.number);
+    $("#autoStatus").textContent="Cycle "+(autoCycle+1)+" complete. Draft PR #"+result.number+" is ready for review.";
+   }catch(error){
+    autoStats.failed++;logAuto("Cycle failed",error.message);$("#autoStatus").textContent="Cycle "+(autoCycle+1)+" failed: "+error.message;
+   }
+   autoCycle++;saveAutoState();renderAuto();
+   if(autoCycle<autoGoals.length&&!autoStopRequested){await new Promise(resolve=>setTimeout(resolve,1200));await waitIfPaused()}
+  }
+  $("#autoStatus").textContent=autoStopRequested?"Stopped safely after the current request.":"Improvement run finished. Review every draft PR and its CI results before merging.";
+  logAuto(autoStopRequested?"Run stopped":"Run complete",autoStopRequested?"No further cycles will start. Any completed draft PRs remain available for review.":"All scheduled cycles have finished. Nothing was merged or deployed.");
+ }finally{autoRunning=false;autoPaused=false;autoStopRequested=false;renderAuto()}
+}
+readAutoState();renderAuto();
+$("#autoStart").addEventListener("click",()=>{if(autoCycle>=autoGoals.length)autoCycle=0;runAutoImprovement()});
+$("#autoPause").addEventListener("click",()=>{if(!autoRunning)return;autoPaused=!autoPaused;$("#autoStatus").textContent=autoPaused?"Paused after the current request.":"Resuming improvement cycles.";renderAuto()});
+$("#autoStop").addEventListener("click",()=>{autoStopRequested=true;autoPaused=false;$("#autoStatus").textContent="Stopping after the current request finishes…";renderAuto()});
+$("#autoClearLog").addEventListener("click",()=>{if(!confirm("Clear the saved improvement activity log?"))return;autoLog=[];saveAutoState();renderAuto()});
+
 $("#submitCodeChange").addEventListener("click",async()=>{const repo=$("#repoSelect").value,path=$("#filePath").value.trim(),content=$("#codeEditor").value;if(!repo||!path||!content||!loadedFileSha||repo!==loadedFileRepo||path!==loadedFilePath){$("#codeStatus").textContent="Open the exact file you want to change before proposing an edit.";return}if(!confirm("Submit this file as a new branch and draft pull request in "+repo+"? Nothing will be merged automatically."))return;$("#submitCodeChange").disabled=true;$("#codeStatus").textContent="Creating branch and draft pull request…";try{const d=await api("/api/github/change",{method:"POST",body:JSON.stringify({repo,path,content,expectedSha:loadedFileSha,approved:true})});$("#codeStatus").textContent="Draft pull request created.";const a=document.createElement("a");a.href=d.pull_request;a.target="_blank";a.rel="noopener noreferrer";a.textContent="Open draft pull request #"+d.number;$("#codeResult").replaceChildren(a)}catch(e){$("#codeStatus").textContent=e.message}finally{$("#submitCodeChange").disabled=false}});
 
 function clock(){$("#clock").textContent=new Intl.DateTimeFormat(undefined,{hour:"2-digit",minute:"2-digit",second:"2-digit",hour12:false}).format(new Date())}clock();setInterval(clock,1000);
