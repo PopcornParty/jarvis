@@ -181,7 +181,8 @@ let autoRunning=false,autoPaused=false,autoStopRequested=false,autoCycle=0,autoS
 function readAutoState(){try{const s=JSON.parse(localStorage.getItem(AUTO_STATE_KEY)||"{}");autoStats={...autoStats,...(s.stats||{})};autoLog=Array.isArray(s.log)?s.log.slice(-30):[];}catch{}}
 function saveAutoState(){try{localStorage.setItem(AUTO_STATE_KEY,JSON.stringify({stats:autoStats,log:autoLog,updatedAt:Date.now()}))}catch{}}
 function renderAuto(){
- $("#autoCycles").textContent=autoStats.cycles;$("#autoPrs").textContent=autoStats.prs;$("#autoAgent").textContent=autoStats.agent;$("#autoFailed").textContent=autoStats.failed;\n $("#autoAgentRuns").textContent=autoStats.agentRuns;$("#autoInstructionUpdates").textContent=autoStats.instructionUpdates;$("#autoResearchSources").textContent=autoStats.researchSources;
+ $("#autoCycles").textContent=autoStats.cycles;$("#autoPrs").textContent=autoStats.prs;$("#autoAgent").textContent=autoStats.agent;$("#autoFailed").textContent=autoStats.failed;
+ $("#autoAgentRuns").textContent=autoStats.agentRuns;$("#autoInstructionUpdates").textContent=autoStats.instructionUpdates;$("#autoResearchSources").textContent=autoStats.researchSources;
  $("#autoProgressBar").style.width=autoRunning?(autoPaused?"8%":"100%"):"0%";
  $("#autoOrb").classList.toggle("active",autoRunning&&!autoPaused);
  $("#autoStart").disabled=autoRunning;
@@ -202,7 +203,8 @@ async function runAutoImprovement(){
   while(!autoStopRequested){
    await waitIfPaused();if(autoStopRequested)break;
    autoCycle++;$("#autoStatus").textContent="Cycle "+autoCycle+": discovering the next worthwhile improvement…";
-   logAuto("Cycle "+autoCycle+" · Inspecting repository","Reading the current repository tree and selecting safe source files.");\n   logAuto("Research phase started","The server is beginning external documentation search and parallel specialist analysis. Individual model-call progress is not exposed by the current API.");
+   logAuto("Cycle "+autoCycle+" · Inspecting repository","Reading the current repository tree and selecting safe source files.");
+   logAuto("Research phase started","The server is beginning external documentation search and parallel specialist analysis. Individual model-call progress is not exposed by the current API.");
    try{
     const result=await api("/api/github/self-improve",{method:"POST",body:JSON.stringify({repo:"PopcornParty/jarvis",autonomous:true})});
     autoStats.cycles++;
