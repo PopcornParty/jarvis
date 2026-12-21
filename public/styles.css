@@ -83,3 +83,13 @@ body::before{content:"";position:fixed;inset:0;pointer-events:none;z-index:0;opa
 @keyframes voiceHudIn{from{opacity:0;transform:translateY(8px) scale(.97)}to{opacity:1;transform:translateY(0) scale(1)}}
 @media(max-width:540px){.voice-dialog[open]{inset:auto 10px 10px auto;width:min(300px,calc(100vw - 20px));max-height:min(360px,calc(100dvh - 20px))}.voice-call{padding:12px}.voice-visual{width:82px;height:82px;margin:8px auto}.voice-core{width:44px;height:44px}.voice-transcript{max-height:76px}}
 @media(prefers-reduced-motion:reduce){.voice-dialog[open]{animation:none}}
+
+.agent-role-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;margin-top:14px}
+.agent-role{display:flex;align-items:center;gap:12px;min-width:0;padding:12px;border:1px solid #24445f;background:#0b1c2b;border-radius:9px;cursor:pointer}
+.agent-role input{width:17px;height:17px;accent-color:#46baff;flex:none}
+.agent-role input:disabled{opacity:.7}
+.agent-role-copy{display:grid;gap:4px;min-width:0}
+.agent-role-copy b{font:10px var(--display);color:#c6e6fb;letter-spacing:.3px}
+.agent-role-copy small{font-size:9px;color:#6e8ba4}
+.agent-stats{padding:14px;border:1px solid #24445f;border-radius:9px;background:#071321;color:#90acc4;font-size:11px;line-height:1.7}
+@media(max-width:760px){.agent-role-list{grid-template-columns:1fr}.sidebar{grid-template-columns:repeat(3,minmax(0,1fr))}}
