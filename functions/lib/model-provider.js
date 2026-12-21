@@ -22,3 +22,8 @@ export function getModelProvider(env){
  }
  return env?.AI&&typeof env.AI.run==="function"?{provider:"cloudflare-workers-ai",AI:env.AI}:{provider:"none",AI:null};
 }
+
+export function isModelQuotaError(error){
+ const message=String(error?.message||error||"");
+ return error?.status===429||error?.code==="AI_QUOTA_EXHAUSTED"||error?.code==="EXTERNAL_MODEL_QUOTA_OR_RATE_LIMIT"||/CLOUDFLARE_AI_QUOTA_EXHAUSTED|AI_QUOTA_EXHAUSTED|EXTERNAL_MODEL_QUOTA_OR_RATE_LIMIT|HTTP 429|4006|daily free allocation|used up your daily free allocation|neurons/i.test(message);
+}
