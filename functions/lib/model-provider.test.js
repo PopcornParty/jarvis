@@ -36,3 +36,13 @@ test("Cloudflare remains the fallback when no independent provider is configured
  assert.equal(getModelProvider({AI}).AI,AI);
  assert.equal(getModelProvider({}).provider,"none");
 });
+
+test("external provider normalises structured message content",async()=>{
+ const original=globalThis.fetch;
+ globalThis.fetch=async()=>new Response(JSON.stringify({choices:[{message:{content:[{type:"text",text:"Structured "},{type:"text",text:"answer."}]}}]}),{status:200});
+ try{
+  const provider=getModelProvider({JARVIS_OPENAI_BASE_URL:"https://api.example.com/v1",JARVIS_OPENAI_API_KEY:"secret",JARVIS_OPENAI_MODEL:"model"});
+  const result=await provider.AI.run("ignored",{messages:[]});
+  assert.equal(result.response,"Structured answer.");
+ }finally{globalThis.fetch=original;}
+});
