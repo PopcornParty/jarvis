@@ -86,7 +86,7 @@ test("multi-agent run reports real worker progress and run statistics",async()=>
  assert.ok(events.some(event=>event.stage==="agent-start"&&event.agents?.some(agent=>agent.status==="running")));
  assert.ok(events.some(event=>event.stage==="delegation-planning"));
  assert.ok(events.filter(event=>event.stage==="agent-created").length===2);
- assert.ok(events.some(event=>event.message.includes("grandchild-test")));
+ assert.ok(events.some(event=>event.stage==="agent-created"&&event.agents?.some(agent=>agent.id==="grandchild-test")));
  assert.ok(events.some(event=>event.stage==="evaluation"));
  assert.equal(events.at(-1).stage,"complete");
 });
