@@ -1,0 +1,38 @@
+name: JARVIS Independent Core Checks
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "17 */6 * * *"
+  push:
+    branches: [main]
+    paths:
+      - "functions/lib/core-engine.js"
+      - "functions/lib/core-engine.test.js"
+      - "functions/api/chat.js"
+      - "package.json"
+      - ".github/workflows/core-health.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: jarvis-independent-core-checks
+  cancel-in-progress: true
+
+jobs:
+  core:
+    name: Independent core regression suite
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Validate core syntax
+        run: node --check functions/lib/core-engine.js && node --check functions/lib/core-engine.test.js && node --check functions/api/chat.js
+      - name: Run independent core tests
+        run: node --test functions/lib/core-engine.test.js
