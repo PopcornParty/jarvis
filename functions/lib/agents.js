@@ -75,7 +75,7 @@ export async function runMultiAgent(env,messages,lessons=[],options={}){
  // Recursive delegation: every successful agent may propose child agents; the principal
  // validates uniqueness, scope, depth and total budget before those child model calls run.
  let frontier=results.filter(x=>x.output).map(x=>({...x,depth:0}));
- while(frontier.length&&agents.length<MAX_AGENTS){
+ while(options.allowRecursive!==false&&frontier.length&&agents.length<MAX_AGENTS){
   const candidates=[];
   for(const parent of frontier){
    if(parent.depth+1>=MAX_DEPTH||agents.length>=MAX_AGENTS)continue;
