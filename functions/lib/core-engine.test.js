@@ -47,3 +47,24 @@ test("independent core calculates averages and medians",()=>{
  assert.equal(runCoreEngine("median of 9 1 5").reply,"Median of 1, 5, 9 = 5");
  assert.equal(runCoreEngine("median of 2, 4, 8, 10").reply,"Median of 2, 4, 8, 10 = 6");
 });
+
+test("independent planner selects a useful testing workflow",()=>{
+ const result=runCoreEngine("Make a plan for testing my app");
+ assert.equal(result.intent,"planning");
+ assert.match(result.reply,/testing plan/);
+ assert.match(result.reply,/invalid inputs, empty states and boundary cases/);
+ assert.match(result.reply,/regressions/);
+});
+
+test("independent planner selects a build workflow and extracts the goal",()=>{
+ const result=runCoreEngine("Help me plan building a website");
+ assert.equal(result.planType,"building");
+ assert.match(result.reply,/building plan for building a website/);
+ assert.match(result.reply,/Build one feature at a time/);
+});
+
+test("independent planner has specialised research and creator workflows",()=>{
+ assert.equal(runCoreEngine("Plan research about renewable energy").planType,"research");
+ assert.equal(runCoreEngine("Make a plan for a YouTube video").planType,"video");
+ assert.equal(runCoreEngine("Help me plan revision for biology").planType,"study");
+});
