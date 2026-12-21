@@ -51,11 +51,12 @@ export async function runMultiAgent(env,messages,lessons=[],options={}){
  };
  const roleList=enabledRoles.join("|");
  await emit("planning","Principal is analysing the request and choosing the first specialist team.");
- const raw=await ask(env,master,[{role:"system",content:"You are JARVIS's principal intelligence. Identify the actual goal, constraints and measurable outcomes. Create 4-8 distinct narrow specialists for substantial tasks, and up to 12 only when work splits into genuinely independent expert assignments. Each specialist must be narrower than the principal and have a measurable deliverable. Avoid duplicate work. Select roles only from: "+roleList+". Do not duplicate work. Return ONLY JSON {\"goal\":\"...\",\"strategy\":\"...\",\"tasks\":[{\"id\":\"...\",\"role\":\"enabled role\",\"task\":\"...\",\"success\":\"...\"}]}."},{role:"user",content:context+"\nOwner preferences:\n"+prefs.join("\n")}],1200,0.1);
+ const raw=await ask(env,master,[{role:"system",content:"You are JARVIS's principal intelligence. Identify the actual goal, constraints and measurable outcomes. " + (options.voiceMode ? "Create 1-2 specialists for voice requests." : "Create 4-8 distinct narrow specialists for substantial tasks, and up to 12 only when work splits into genuinely independent expert assignments. Each specialist must be narrower than the principal and have a measurable deliverable. Avoid duplicate work.") + " Select roles only from: "+roleList+". Do not duplicate work. Return ONLY JSON {\"goal\":\"...\",\"strategy\":\"...\",\"tasks\":[{\"id\":\"...\",\"role\":\"enabled role\",\"task\":\"...\",\"success\":\"...\"}]}."},{role:"user",content:context+"\nOwner preferences:\n"+prefs.join("\n")}],1200,0.1);
  const plan=parsePlan(raw,enabledRoles);
  if(!plan){const direct=await ask(env,master,[{role:"system",content:"You are JARVIS. Answer accurately and never claim unperformed actions."},...conv],1300);await emit("complete","No valid delegation plan was needed; principal answered directly.");return {reply:direct,mode:"master-direct",workers:[],stats:{planned:0,completed:0,failed:0,duration_ms:Date.now()-startedAt},quality:{status:"planning-fallback"}};}
  const specialistTraining=new Map();
  await Promise.all([...new Set(plan.tasks.map(t=>t.role))].map(async role=>{
+  if(options.voiceMode){specialistTraining.set(role,{profile:{mission:roleGuidance[role]||role,playbook:roleGuidance[role]||role,knowledge:"",examples:"",checks:""},lessons:[],version:1,status:"provisional"});return;}
   const training=await loadOrTeachSpecialist({env,role,baseGuidance:roleGuidance[role]||("Act as a specialist in "+role+"."),sharedKnowledge:sharedSystem,owner:options.githubLogin||"",deviceId:options.deviceId||"",ask:(e,m,msg,t)=>ask(e,m,msg,t,0.1),model:master});
   specialistTraining.set(role,training);
  }));
@@ -85,7 +86,7 @@ export async function runMultiAgent(env,messages,lessons=[],options={}){
   if(!item.output)return {...item,score:0,issues:["Agent failed or timed out."]};
   try{return await evaluate(env,item,plan.goal);}catch(e){return {...item,score:null,issues:["Independent evaluation unavailable: "+clip(e?.message,140)]};}
  }));
- await Promise.all(scored.map(async item=>{
+ if(!options.voiceMode)await Promise.all(scored.map(async item=>{
   if(!item.output||item.score===null||item.score===undefined)return;
   await recordSpecialistOutcome({env,role:item.role,baseGuidance:roleGuidance[item.role]||("Act as a specialist in "+item.role),assignment:item.task,output:item.output,score:item.score,issues:item.issues||[],owner:options.githubLogin||"",deviceId:options.deviceId||"",ask:(e,m,msg,t)=>ask(e,m,msg,t,0.1),model:master});
  }));
