@@ -2,20 +2,23 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {allowedPath,parseChanges} from "./self-improve.js";
 
-test("self-improvement only accepts safe source files",()=>{
- assert.equal(allowedPath("public/app.js"),false);
- assert.equal(allowedPath("public/index.html"),false);
+test("self-improvement accepts application and test source but blocks security and deployment files",()=>{
+ assert.equal(allowedPath("public/app.js"),true);
+ assert.equal(allowedPath("public/index.html"),true);
  assert.equal(allowedPath("public/styles.css"),true);
  assert.equal(allowedPath("public/agents.js"),true);
  assert.equal(allowedPath("functions/lib/agents.js"),true);
- assert.equal(allowedPath("functions/api/chat.js"),false);
- assert.equal(allowedPath("functions/lib/agents.js"),true);
- assert.equal(allowedPath("functions/lib/identity.js"),false);
+ assert.equal(allowedPath("functions/lib/identity.js"),true);
+ assert.equal(allowedPath("functions/api/chat.js"),true);
+ assert.equal(allowedPath("functions/api/research.js"),true);
  assert.equal(allowedPath("functions/api/auth/callback.js"),false);
  assert.equal(allowedPath("functions/api/github/change.js"),false);
+ assert.equal(allowedPath("functions/api/security.js"),false);
  assert.equal(allowedPath("functions/lib/security.js"),false);
  assert.equal(allowedPath("migrations/0005.sql"),false);
  assert.equal(allowedPath(".github/workflows/ci.yml"),false);
+ assert.equal(allowedPath("package.json"),false);
+ assert.equal(allowedPath(".env"),false);
  assert.equal(allowedPath("../secrets.txt"),false);
  assert.equal(allowedPath("/public/app.js"),false);
 });
@@ -23,7 +26,7 @@ test("self-improvement rejects malformed, empty and oversized patches",()=>{
  assert.equal(parseChanges("not json"),null);
  assert.equal(parseChanges(JSON.stringify({changes:[]})),null);
  assert.equal(parseChanges(JSON.stringify({changes:[{path:"public/styles.css",content:"x".repeat(120001)}]})),null);
- assert.equal(parseChanges(JSON.stringify({changes:Array.from({length:4},(_,i)=>({path:"public/"+i+".js",content:"x"}))})),null);
+ assert.equal(parseChanges(JSON.stringify({changes:Array.from({length:6},(_,i)=>({path:"public/"+i+".js",content:"x"}))})),null);
 });
 test("self-improvement accepts a bounded set of unique safe file changes",()=>{
  const patch=parseChanges(JSON.stringify({summary:"Fix a UI issue",changes:[{path:"public/styles.css",content:"console.log('fixed')"}]}));
@@ -37,7 +40,7 @@ test("self-improvement accepts a bounded set of unique safe file changes",()=>{
 import {onRequestPost} from "./self-improve.js";
 import {sign} from "../../lib/security.js";
 
-test("authenticated self-improvement creates a draft PR without touching main",async()=>{
+test("authenticated self-improvement creates a CI-gated PR without touching main",async()=>{
  const originalFetch=globalThis.fetch;
  const secret="test-session-secret";
  const sessionId="test-session-id";
@@ -48,6 +51,7 @@ test("authenticated self-improvement creates a draft PR without touching main",a
   calls.push({url:u.pathname+u.search,method,body:options.body?JSON.parse(options.body):null});
   let data={};
   if(u.pathname==="/repos/PopcornParty/jarvis"&&method==="GET")data={default_branch:"main"};
+  else if(u.pathname==="/repos/PopcornParty/jarvis/pulls"&&u.searchParams.get("state")==="open")data=[];
   else if(u.pathname==="/repos/PopcornParty/jarvis/git/ref/heads/main")data={object:{sha:"base-sha"}};
   else if(u.pathname==="/repos/PopcornParty/jarvis/git/trees/base-sha")data={sha:"tree-sha",truncated:false,tree:[{type:"blob",path:"functions/lib/agents.js",size:500}]};
   else if(u.pathname==="/repos/PopcornParty/jarvis/contents/functions/lib/agents.js")data={type:"file",sha:"file-sha",content:btoa("export const original = true;")};
@@ -76,8 +80,9 @@ test("authenticated self-improvement creates a draft PR without touching main",a
   assert.match(data.pull_request,/pull\/999$/);
   assert.ok(calls.some(x=>x.url==="/repos/PopcornParty/jarvis/git/refs"&&x.method==="POST"));
   const pull=calls.find(x=>x.url==="/repos/PopcornParty/jarvis/pulls");
-  assert.equal(pull.body.draft,true);
+  assert.equal(pull.body.draft,false);
   assert.equal(pull.body.base,"main");
+  assert.match(pull.body.body,/automatically merges/i);
   assert.ok(calls.every(x=>!x.url.includes("/git/refs/heads/main")||x.method==="GET"));
  }finally{globalThis.fetch=originalFetch;}
 });
