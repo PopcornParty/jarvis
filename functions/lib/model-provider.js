@@ -14,8 +14,9 @@ export function getModelProvider(env){
    const response=await fetch(endpoint,{method:"POST",headers:{"Authorization":"Bearer "+env.JARVIS_OPENAI_API_KEY.trim(),"Content-Type":"application/json"},body:JSON.stringify({model:env.JARVIS_OPENAI_MODEL.trim(),messages:Array.isArray(options.messages)?options.messages:[],max_tokens:Number(options.max_tokens)||1200,temperature:Number.isFinite(options.temperature)?options.temperature:0.2,stream:false})});
    if(!response.ok){const detail=(await response.text()).slice(0,500);const error=Error("External model provider returned HTTP "+response.status+(detail?": "+detail:""));error.status=response.status;error.code=response.status===429?"EXTERNAL_MODEL_QUOTA_OR_RATE_LIMIT":undefined;throw error;}
    const data=await response.json();
-   const text=data?.choices?.[0]?.message?.content;
-   if(typeof text!=="string"||!text.trim())throw Error("External model provider returned an empty response.");
+   const rawContent=data?.choices?.[0]?.message?.content;
+   const text=typeof rawContent==="string"?rawContent:Array.isArray(rawContent)?rawContent.map(part=>typeof part==="string"?part:part?.text||part?.content||"").join(""):"";
+   if(!text.trim())throw Error("External model provider returned an empty response.");
    return {response:text.trim(),choices:data.choices};
   }}};
  }
