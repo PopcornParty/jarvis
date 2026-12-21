@@ -1,5 +1,5 @@
 import { getSession, json } from "../../lib/security.js";
-import {getModelProvider} from "../../lib/model-provider.js";
+import {getModelProvider,isModelQuotaError} from "../../lib/model-provider.js";
 
 const GH="https://api.github.com";
 const MAX_FILES=3, MAX_FILE_CHARS=120000;
@@ -10,8 +10,7 @@ function allowedPath(path){
   /^functions\/lib\/(?:agents|knowledge|principal|specialists|identity|skills)(?:\.test)?\.js$/.test(path);
 }
 export function isQuotaError(error){
- const message=String(error?.message||error||"");
- return error?.code==="AI_QUOTA_EXHAUSTED"||/CLOUDFLARE_AI_QUOTA_EXHAUSTED|4006|daily free allocation|used up your daily free allocation|neurons/i.test(message);
+ return isModelQuotaError(error);
 }
 function parseChanges(raw){
  if(typeof raw!=="string")return null;
