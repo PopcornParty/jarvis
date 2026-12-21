@@ -34,6 +34,8 @@ export async function onRequestPost({request,env}) {
  if(!env.AI||typeof env.AI.run!=="function")return Response.json({error:"Cloudflare Workers AI is not connected. Check the AI binding named AI."},{status:503,headers});
  let body;try{body=await request.json()}catch{return Response.json({error:"Request body must be valid JSON."},{status:400,headers})}
  const input=body?.messages;
+ const progressId=typeof body?.progressId==="string"?body.progressId:"";
+ if(progressId&&!/^[a-f0-9-]{16,64}$/i.test(progressId))return Response.json({error:"Invalid progress identifier."},{status:400,headers});
  const preferences=Array.isArray(body?.chatPreferences)?body.chatPreferences.filter(x=>typeof x==="string"&&x.length<=500).slice(0,10):[];
  if(!Array.isArray(input)||input.length===0||input.length>MAX_MESSAGES)return Response.json({error:"Provide between 1 and 8 messages."},{status:400,headers});
  const messages=[];
@@ -55,11 +57,14 @@ export async function onRequestPost({request,env}) {
   }
   // Retrieve only the knowledge relevant to this request, with core truth/reasoning always included.
   system.push(retrieveKnowledge(messages.map(item=>item.content).join("\n"),{limit:5,maxChars:7800}));
+  let enabledRoles;
+  if(env.DB){try{const setting=await env.DB.prepare("SELECT enabled_roles FROM agent_settings WHERE github_login=? AND device_id=?").bind(session.github_login,deviceId).first();if(setting?.enabled_roles)enabledRoles=JSON.parse(setting.enabled_roles);}catch(error){console.warn("[JARVIS agent settings unavailable]",error?.message||error)}}
   const useAgents=shouldOrchestrate(messages);
   if(useAgents){
-   const coordinated=await runMultiAgent(env,[{role:"system",content:system.join("\n\n")},...messages],agentLessons);
+   const onProgress=progressId&&env.DB?async progress=>{try{const now=Date.now();await env.DB.prepare("INSERT INTO agent_progress (request_id,github_login,device_id,payload,updated_at,expires_at) VALUES (?,?,?,?,?,?) ON CONFLICT(request_id) DO UPDATE SET payload=excluded.payload,updated_at=excluded.updated_at,expires_at=excluded.expires_at").bind(progressId,session.github_login,deviceId,JSON.stringify(progress),now,now+15*60*1000).run();}catch(error){console.warn("[JARVIS progress write unavailable]",error?.message||error)}}:undefined;
+   const coordinated=await runMultiAgent(env,[{role:"system",content:system.join("\n\n")},...messages],agentLessons,{enabledRoles,onProgress});
    if(!coordinated.reply?.trim())return Response.json({error:"The Master AI returned no usable answer. Please try again."},{status:502,headers});
-   return Response.json({reply:coordinated.reply,assistant:"JARVIS",version:"0.9.0",mode:coordinated.mode,plan:coordinated.plan||null,workers:coordinated.workers||[],quality:coordinated.quality||null},{status:200,headers});
+   return Response.json({reply:coordinated.reply,assistant:"JARVIS",version:"0.9.0",mode:coordinated.mode,plan:coordinated.plan||null,workers:coordinated.workers||[],stats:coordinated.stats||null,quality:coordinated.quality||null},{status:200,headers});
   }
   let result,reply="";
   for(let attempt=0;attempt<2;attempt++){
