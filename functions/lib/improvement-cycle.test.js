@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {evaluateImprovementCycle,assignSpecialistChecks,IMPROVEMENT_ROLES,CYCLE_STAGES,summarizeSkillBenchmarks,compareSkillBenchmarks,runSpecialistChecks} from "./improvement-cycle.js";
+import {evaluateImprovementCycle,assignSpecialistChecks,IMPROVEMENT_ROLES,CYCLE_STAGES,summarizeSkillBenchmarks,compareSkillBenchmarks,runSpecialistChecks,evaluateRuntimeEvidence} from "./improvement-cycle.js";
 
 test("cycle blocks promotion without sufficient evidence",()=>{
  const result=evaluateImprovementCycle();
@@ -83,4 +83,14 @@ test("specialist checks block test and critic roles when benchmarks fail",()=>{
  const checks=runSpecialistChecks({intent:"unknown",changedFiles:["functions/api"],benchmark:[{passed:false}],safeguards:{ownerScoped:true,codeChangesDisabled:true}});
  assert.equal(checks.find(x=>x.role==="critic").status,"blocked");
  assert.equal(checks.find(x=>x.role==="test-engineer").status,"blocked");
+});
+
+test("runtime evidence checks real database tables and feedback schema",()=>{
+ const ready=evaluateRuntimeEvidence({tables:["agent_feedback","agent_specialists","jarvis_improvement_runs","jarvis_skill_learning"],feedbackColumns:["id","rating","skill"]});
+ assert.equal(ready.ready,true);
+ assert.deepEqual(ready.missingTables,[]);
+ assert.equal(ready.feedbackSkillColumn,true);
+ const missing=evaluateRuntimeEvidence({tables:["agent_feedback"],feedbackColumns:["rating"]});
+ assert.equal(missing.ready,false);
+ assert.deepEqual(missing.missingTables,["agent_specialists","jarvis_improvement_runs","jarvis_skill_learning"]);
 });
