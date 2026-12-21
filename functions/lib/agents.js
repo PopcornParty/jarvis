@@ -1,5 +1,5 @@
 const DEFAULT_MODEL="@cf/zai-org/glm-4.7-flash";
-const MAX_WORKERS=8,MAX_TEXT=9000,WORKER_TIMEOUT=45000;
+const MAX_WORKERS=12,MAX_TEXT=9000,WORKER_TIMEOUT=45000;
 const ROLES=["architect","domain-expert","implementation-specialist","research-analyst","critic","security-reviewer","test-engineer","user-advocate","fact-checker","performance-engineer","accessibility-reviewer","data-engineer","api-integrator","documentation-writer","devops-engineer"];
 function textOf(r){for(const v of [r?.response,r?.choices?.[0]?.message?.content,r?.choices?.[0]?.text,r?.output_text,r?.result?.response]){if(typeof v==="string"&&v.trim())return v.trim();if(Array.isArray(v)){const s=v.map(x=>typeof x==="string"?x:x?.text||x?.content||"").join("").trim();if(s)return s;}}return "";}
 function parseJson(s){if(typeof s!=="string")return null;const t=s.replace(/^```(?:json)?\s*/i,"").replace(/\s*```$/,"");const a=t.indexOf("{"),b=t.lastIndexOf("}");if(a<0||b<=a)return null;try{return JSON.parse(t.slice(a,b+1));}catch{return null;}}
@@ -40,9 +40,8 @@ export async function runMultiAgent(env,messages,lessons=[],options={}){
  const latest=[...conv].reverse().find(m=>m.role==="user")?.content||"";
  const context=conv.map(m=>m.role.toUpperCase()+": "+m.content).join("\n\n");
  const prefs=lessons.slice(0,12).map(x=>clip(x,350));
- const MAX_AGENTS=Math.max(4,Math.min(16,Number(env.JARVIS_MAX_AGENTS)||12));
- const MAX_DEPTH=Math.max(1,Math.min(3,Number(env.JARVIS_AGENT_DEPTH)||3));
- const concurrency=Math.max(1,Math.min(8,Number(env.JARVIS_WORKER_CONCURRENCY)||4));
+ const MAX_AGENTS=Math.max(4,Math.min(12,Number(env.JARVIS_MAX_AGENTS)||12));
+ const concurrency=Math.max(1,Math.min(12,Number(env.JARVIS_WORKER_CONCURRENCY)||12));
  const agents=[],events=[];let seq=0,completed=0,failed=0;
  const emit=async(stage,message,extra={})=>{
   const event={sequence:++seq,at:Date.now(),elapsed_ms:Date.now()-startedAt,stage,message};
@@ -51,12 +50,14 @@ export async function runMultiAgent(env,messages,lessons=[],options={}){
  };
  const roleList=enabledRoles.join("|");
  await emit("planning","Principal is analysing the request and choosing the first specialist team.");
- const raw=await ask(env,master,[{role:"system",content:"You are JARVIS's principal intelligence. Identify the actual goal, constraints and measurable outcomes. Create 2-4 distinct specialists, up to 8 only for genuinely complex work. Select roles only from: "+roleList+". Do not duplicate work. Return ONLY JSON {\"goal\":\"...\",\"strategy\":\"...\",\"tasks\":[{\"id\":\"...\",\"role\":\"enabled role\",\"task\":\"...\",\"success\":\"...\"}]}."},{role:"user",content:context+"\nOwner preferences:\n"+prefs.join("\n")}],1200,0.1);
+ const raw=await ask(env,master,[{role:"system",content:"You are JARVIS's principal intelligence. Identify the actual goal, constraints and measurable outcomes. Create 4-8 distinct narrow specialists for substantial tasks, and up to 12 only when work splits into genuinely independent expert assignments. Each specialist must be narrower than the principal and have a measurable deliverable. Avoid duplicate work. Select roles only from: "+roleList+". Do not duplicate work. Return ONLY JSON {\"goal\":\"...\",\"strategy\":\"...\",\"tasks\":[{\"id\":\"...\",\"role\":\"enabled role\",\"task\":\"...\",\"success\":\"...\"}]}."},{role:"user",content:context+"\nOwner preferences:\n"+prefs.join("\n")}],1200,0.1);
  const plan=parsePlan(raw,enabledRoles);
  if(!plan){const direct=await ask(env,master,[{role:"system",content:"You are JARVIS. Answer accurately and never claim unperformed actions."},...conv],1300);await emit("complete","No valid delegation plan was needed; principal answered directly.");return {reply:direct,mode:"master-direct",workers:[],stats:{planned:0,completed:0,failed:0,duration_ms:Date.now()-startedAt},quality:{status:"planning-fallback"}};}
  const seen=new Set();
  for(const t of plan.tasks){if(agents.length>=MAX_AGENTS)break;if(seen.has(t.id))t.id="agent-"+(agents.length+1);seen.add(t.id);agents.push({id:t.id,role:t.role,parent:null,depth:0,status:"queued",task:t.task});}
  const results=[];
+ // The principal performs its own independent analysis while specialists work.
+ const principalAnalysisPromise=timed(ask(env,master,[{role:"system",content:"You are the principal JARVIS intelligence. Independently analyse the original request, identify likely solutions, hidden requirements, risks and evidence specialists should provide. Do not write the final answer yet."},{role:"user",content:context+"\n\nDelegated goal: "+plan.goal+"\nTeam strategy: "+plan.strategy}],1100,0.12)).catch(error=>"Principal parallel analysis unavailable: "+clip(error?.message||error,180));
  async function runBatch(batch){
   let cursor=0;
   async function lane(){while(true){
@@ -72,52 +73,22 @@ export async function runMultiAgent(env,messages,lessons=[],options={}){
   await Promise.all(Array.from({length:Math.min(concurrency,batch.length)},lane));
  }
  await runBatch(plan.tasks.map(t=>({...t,depth:0,parent:null})));
- // Recursive delegation: every successful agent may propose child agents; the principal
- // validates uniqueness, scope, depth and total budget before those child model calls run.
- let frontier=results.filter(x=>x.output).map(x=>({...x,depth:0}));
- while(options.allowRecursive!==false&&frontier.length&&agents.length<MAX_AGENTS){
-  const candidates=[];
-  for(const parent of frontier){
-   if(parent.depth+1>=MAX_DEPTH||agents.length>=MAX_AGENTS)continue;
-   await emit("delegation-planning","Principal is checking whether "+parent.role+" found a distinct subproblem worth delegating.");
-   try{
-    const rawChildren=await ask(env,master,[
-     {role:"system",content:"You are JARVIS's delegation supervisor. From this specialist's result, decide whether a genuinely independent unresolved subtask should be delegated. Return zero to two child agents. No duplicate work, no agent inflation. Each child must be useful, bounded and measurable. Use task-specific role names and precise guidance. Return ONLY JSON {\"tasks\":[{\"id\":\"...\",\"role\":\"...\",\"guidance\":\"...\",\"task\":\"...\",\"success\":\"...\"}]}."},
-     {role:"user",content:"Goal: "+plan.goal+"\nParent agent: "+parent.role+"\nParent result:\n"+parent.output+"\nExisting team:\n"+agents.map(x=>x.role+" ("+x.status+")").join(", ")}
-    ],650,0.1);
-    const parsed=parseJson(raw);await emit("delegation-result","Delegation supervisor returned "+(Array.isArray(parsed?.tasks)?parsed.tasks.length:"an invalid")+" proposed child tasks for "+parent.role+".");if(!Array.isArray(parsed?.tasks))continue;
-    for(const t of parsed.tasks.slice(0,2)){
-     if(agents.length>=MAX_AGENTS)break;
-     const task=clip(t.task,1200).trim(),role=clip(t.role,48).toLowerCase().replace(/[^a-z0-9 -]/g,"").trim().replace(/\s+/g,"-");
-     const guidance=clip(t.guidance||("You are a task-specific "+(role||"specialist")+" agent. "+task+" Provide evidence, assumptions and measurable acceptance checks."),1000).trim();
-     if(!task||!guidance||!role){await emit("delegation-skipped","Rejected incomplete child proposal from "+parent.role+" (task="+Boolean(task)+", guidance="+Boolean(guidance)+", role="+Boolean(role)+").");continue;}
-     let id=clip(t.id||("child-"+(agents.length+candidates.length+1)),40).replace(/[^a-z0-9_-]/gi,"")||("child-"+(agents.length+candidates.length+1));
-     const duplicate=agents.find(x=>x.parent===parent.id&&x.role===role&&String(x.task||"").trim().toLowerCase()===task.toLowerCase());if(duplicate){await emit("delegation-skipped","Rejected repeated task from "+parent.role+".");continue;}
-     if(agents.some(x=>x.id===id))id="child-"+(agents.length+candidates.length+1);
-     const child={id,role,guidance,task,success:clip(t.success,300),parent_result:clip(parent.output,5000),depth:parent.depth+1,parent:parent.id};
-     candidates.push(child);agents.push({id,role,parent:parent.id,depth:child.depth,status:"queued",task});
-     await emit("agent-created","Created child agent "+role+" from "+parent.role+".");
-    }
-   }catch(e){await emit("delegation-skipped","Could not create child agents from "+parent.role+": "+clip(e?.message||e,120));}
-  }
-  if(!candidates.length)break;
-  await runBatch(candidates);
-  frontier=results.filter(x=>x.output&&candidates.some(c=>c.id===x.id)).map(x=>({...x,depth:x.depth??(agents.find(a=>a.id===x.id)?.depth||1)}));
- }
+ // Flat specialist team: no recursive child spawning. All independent specialists run concurrently.
  await emit("evaluation","Principal is independently evaluating completed and failed agent results.");
  const scored=await Promise.all(results.map(async item=>{
   if(!item.output)return {...item,score:0,issues:["Agent failed or timed out."]};
   try{return await evaluate(env,item,plan.goal);}catch(e){return {...item,score:null,issues:["Independent evaluation unavailable: "+clip(e?.message,140)]};}
  }));
  const reports=scored.map(x=>"AGENT "+x.id+" | ROLE "+x.role+" | PARENT "+(x.parent||"principal")+" | DEPTH "+(x.depth||0)+" | SCORE "+(x.score===null?"unavailable":x.score+"/10")+"\n"+(x.output||x.error||"No result")+"\nReview flags: "+(x.issues||[]).join("; ")).join("\n\n---\n\n");
- const draft=await ask(env,master,[{role:"system",content:"You are JARVIS's principal intelligence and final decision-maker. Apply the operating constitution:\n"+sharedSystem+"\nSynthesize evidence, not majority vote. Consider every successful and failed agent, check original requirements, challenge your own conclusions, find remaining bugs and omissions, and distinguish verified facts from assumptions. Do not claim actions that agents did not perform. Give the user a clear useful answer."},{role:"user",content:"ORIGINAL REQUEST:\n"+latest+"\nGOAL: "+plan.goal+"\nSTRATEGY: "+plan.strategy+"\nAGENT RESULTS:\n"+reports}],1900,0.12);
+ const principalAnalysis=await principalAnalysisPromise;
+ const draft=await ask(env,master,[{role:"system",content:"You are JARVIS's principal intelligence and final decision-maker. Apply the operating constitution:\n"+sharedSystem+"\nIndependent principal analysis completed in parallel with specialists:\n"+principalAnalysis+"\nSynthesize evidence, not majority vote. Consider every successful and failed agent, check original requirements, challenge your own conclusions, find remaining bugs and omissions, and distinguish verified facts from assumptions. Do not claim actions that agents did not perform. Give the user a clear useful answer."},{role:"user",content:"ORIGINAL REQUEST:\n"+latest+"\nGOAL: "+plan.goal+"\nSTRATEGY: "+plan.strategy+"\nAGENT RESULTS:\n"+reports}],1900,0.12);
  let reply=draft,quality={score:null,issues:[]};
  try{
   const audit=await ask(env,env.JARVIS_CRITIC_MODEL||master,[{role:"system",content:"Independently audit the final answer for correctness, completeness, constraints, unsupported claims, bugs and omissions. Return ONLY JSON {\"score\":0-10,\"issues\":[\"specific issue\"]}."},{role:"user",content:"Request:\n"+latest+"\nDraft:\n"+draft}],500,0);
   const p=parseJson(audit);if(p&&Number.isFinite(Number(p.score)))quality={score:Math.max(0,Math.min(10,Number(p.score))),issues:Array.isArray(p.issues)?p.issues.slice(0,8):[]};
   if(quality.score!==null&&quality.score<8&&quality.issues.length){const revised=await ask(env,master,[{role:"system",content:"Fix every material issue in this answer. Do not invent facts or actions. Return only the final answer."},{role:"user",content:"Request:\n"+latest+"\nDraft:\n"+draft+"\nCorrections:\n"+quality.issues.join("\n")}],1900,0.1);if(revised)reply=revised;}
  }catch(e){quality.issues.push("Independent final audit unavailable.");}
- const stats={planned:agents.length,completed,failed,duration_ms:Date.now()-startedAt,generations:Math.max(0,...agents.map(x=>x.depth)),children:agents.filter(x=>x.parent).length};
+ const stats={planned:agents.length,completed,failed,duration_ms:Date.now()-startedAt,generations:0,children:0,parallel_principal:true,concurrency};
  await emit("complete","Principal completed the run: "+completed+" agents succeeded, "+failed+" failed, "+stats.children+" child agents created.",{status:"completed",...stats,workers:scored.map(x=>({id:x.id,role:x.role,status:x.output?"completed":"failed",quality_score:x.score,parent:x.parent||null,depth:x.depth||0}))});
- return {reply,mode:"master-orchestrated",plan:{goal:plan.goal,strategy:plan.strategy,task_count:plan.tasks.length},workers:scored.map(x=>({id:x.id,role:x.role,status:x.output?"completed":"failed",quality_score:x.score,parent:x.parent||null,depth:x.depth||0})),agents:agents.map(x=>({...x})),stats,quality:{status:quality.score===null?"not-scored":quality.score>=8?"passed":"revised",score:quality.score,issues:quality.issues}};
+ return {reply,mode:"master-orchestrated",principal_analysis:principalAnalysis,plan:{goal:plan.goal,strategy:plan.strategy,task_count:plan.tasks.length},workers:scored.map(x=>({id:x.id,role:x.role,status:x.output?"completed":"failed",quality_score:x.score,parent:x.parent||null,depth:x.depth||0})),agents:agents.map(x=>({...x})),stats,quality:{status:quality.score===null?"not-scored":quality.score>=8?"passed":"revised",score:quality.score,issues:quality.issues}};
 }
