@@ -1,0 +1,45 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {evaluateImprovementCycle,assignSpecialistChecks,IMPROVEMENT_ROLES,CYCLE_STAGES} from "./improvement-cycle.js";
+
+test("cycle blocks promotion without sufficient evidence",()=>{
+ const result=evaluateImprovementCycle();
+ assert.equal(result.decision.promotion,"blocked");
+ assert.equal(result.decision.codeChangesAllowed,false);
+ assert.ok(result.investigations.some(x=>x.area==="evaluation-coverage"));
+});
+
+test("feedback alone never authorises code changes",()=>{
+ const feedback=Array.from({length:10},()=>({rating:"helpful"}));
+ const result=evaluateImprovementCycle({feedback});
+ assert.equal(result.decision.codeChangesAllowed,false);
+ assert.equal(result.decision.promotion,"blocked");
+});
+
+test("regressions block promotion and trigger meta review",()=>{
+ const benchmark=Array.from({length:8},(_,i)=>({passed:i<7}));
+ const result=evaluateImprovementCycle({benchmark,previous:{benchmarkPassRate:1}});
+ assert.equal(result.decision.promotion,"blocked");
+ assert.equal(result.metrics.trend,"regressing");
+ assert.equal(result.meta.mustReviewEvaluator,true);
+});
+
+test("clean benchmark with baseline is eligible only for reviewed promotion",()=>{
+ const benchmark=Array.from({length:8},()=>({passed:true}));
+ const result=evaluateImprovementCycle({benchmark,previous:{benchmarkPassRate:0.875}});
+ assert.equal(result.decision.promotion,"eligible-for-reviewed-promotion");
+ assert.equal(result.decision.codeChangesAllowed,false);
+});
+
+test("specialist registry covers every configured role",()=>{
+ assert.equal(IMPROVEMENT_ROLES.length,15);
+ assert.equal(new Set(IMPROVEMENT_ROLES).size,15);
+ assert.equal(CYCLE_STAGES.at(-1),"meta-evaluate");
+});
+
+test("specialist checks always include critical reviewers and select relevant specialists",()=>{
+ const checks=assignSpecialistChecks({intent:"research",changedFiles:["functions/api/chat.js","public/index.html","migrations/0007.sql"]});
+ for(const role of ["architect","critic","security-reviewer","test-engineer","fact-checker","user-advocate","research-analyst","accessibility-reviewer","data-engineer","api-integrator"]) {
+  assert.equal(checks.find(x=>x.role===role).status,"assigned",role);
+ }
+});
