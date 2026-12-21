@@ -6,7 +6,7 @@
   document.querySelectorAll(".nav-item[data-view]").forEach(button=>button.classList.toggle("active",button.dataset.view===name));
   if(name==="train")loadLessons();
  }
- document.querySelectorAll(".nav-item[data-view]").forEach(button=>button.addEventListener("click",()=>showView(button.dataset.view)));
+ window.addEventListener("jarvis:show-train",loadLessons);
  function message(text){const el=$("#lessonStatus");if(el)el.textContent=text}
  function showEmpty(text){const list=$("#lessonList");list.replaceChildren();const p=document.createElement("p");p.className="tool-help";p.textContent=text;list.append(p)}
  async function loadLessons(){
