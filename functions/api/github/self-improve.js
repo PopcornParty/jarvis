@@ -215,6 +215,7 @@ export async function onRequestPost({request,env}){
     console.error("[JARVIS orphan branch cleanup]",cleanupError?.message||cleanupError);
    }
   }
+  await emitProgress("failed",error?.message||"Autonomous improvement failed.",{status:"failed"});
   console.error("[JARVIS self-improve]",error?.message||error);
   return json({error:error.message||"Self-improvement failed. No changes were merged or deployed."},502);
  }
