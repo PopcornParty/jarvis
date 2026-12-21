@@ -60,63 +60,6 @@ function decodeGitHubFile(file){
  const decoded=atob(file.content.replace(/\n/g,""));
  return new TextDecoder().decode(Uint8Array.from(decoded,c=>c.charCodeAt(0)));
 }
-export async function runRecursiveAgents({parents,modelCall,repoMap="",codeContext="",onProgress=async()=>{},maxAgents=12,maxDepth=3}){
- const limit=Math.max(parents.length,Math.min(16,Number(maxAgents)||12));
- const depthLimit=Math.max(1,Math.min(3,Number(maxDepth)||3));
- const registry=parents.map((p,i)=>({id:"parent-"+(i+1),role:p.role,parent:null,depth:0,status:p.status||"completed",task:p.task||"Initial specialist analysis"}));
- const reports=[],seen=new Set();
- let frontier=parents.map((p,i)=>({...p,id:"parent-"+(i+1),depth:0}));
- for(let generation=1;generation<depthLimit&&frontier.length&&registry.length<limit;generation++){
-  const proposals=await Promise.all(frontier.map(async parent=>{
-   await onProgress("delegation-planning","Checking whether "+parent.role+" identified a distinct subtask for a child agent.");
-   try{
-    const raw=await modelCall([
-     {role:"system",content:"You are JARVIS's delegation supervisor. Propose zero, one or two genuinely independent child agents for this parent's findings. Do not repeat work or inflate counts. Each child must have a bounded task and specific instructions. Return ONLY JSON {\"tasks\":[{\"role\":\"...\",\"guidance\":\"...\",\"task\":\"...\",\"success\":\"...\"}]}. Return {\"tasks\":[]} if no useful child is needed."},
-     {role:"user",content:"Parent: "+parent.role+"\nParent findings:\n"+parent.report+"\nAlready assigned:\n"+registry.map(x=>x.role+" — "+x.task).join("\n")+"\nRepository map:\n"+repoMap}
-    ],500);
-    const match=raw.match(/\{[\s\S]*\}/),parsed=match?JSON.parse(match[0]):null;
-    return Array.isArray(parsed?.tasks)?parsed.tasks.slice(0,2).map(t=>({...t,parent})): [];
-   }catch(error){await onProgress("delegation-failed","Could not plan child tasks for "+parent.role+": "+String(error?.message||error).slice(0,140));return [];}
-  }));
-  const candidates=[];
-  for(const group of proposals)for(const raw of group){
-   if(registry.length+candidates.length>=limit)break;
-   const role=String(raw.role||"task-specialist").toLowerCase().replace(/[^a-z0-9 -]/g,"").trim().replace(/\s+/g,"-").slice(0,48)||"task-specialist";
-   const task=String(raw.task||"").trim().slice(0,1000);
-   const guidance=String(raw.guidance||("You are a task-specific "+role+" agent. "+task+" Provide evidence, assumptions and measurable acceptance checks.")).trim().slice(0,900);
-   if(task.length<12||guidance.length<12)continue;
-   const signature=(role+"|"+task).toLowerCase().replace(/\s+/g," ");
-   if(seen.has(signature))continue;
-   seen.add(signature);
-   candidates.push({id:"child-"+(registry.length+candidates.length+1),role,guidance,task,success:String(raw.success||"Provide evidence, findings and a measurable acceptance test.").slice(0,300),parent:raw.parent.id,parent_role:raw.parent.role,parent_report:String(raw.parent.report||"").slice(0,5000),depth:generation});
-  }
-  if(!candidates.length)break;
-  for(const child of candidates){
-   registry.push({id:child.id,role:child.role,parent:child.parent,parent_role:child.parent_role,depth:child.depth,status:"queued",task:child.task});
-   await onProgress("agent-created","Created child agent "+child.role+" from "+child.parent_role+".",{agent_id:child.id,parent_id:child.parent,depth:child.depth});
-  }
-  const completed=await Promise.all(candidates.map(async child=>{
-   const row=registry.find(x=>x.id===child.id);row.status="running";
-   await onProgress("agent-start","Child agent "+child.role+" started.",{agent_id:child.id,parent_id:child.parent,depth:child.depth});
-   try{
-    const report=await modelCall([
-     {role:"system",content:"You are a newly spawned, task-specific JARVIS child agent delegated by "+child.parent+".\n"+child.guidance+"\nUse only the supplied evidence. Never claim tests, browsing or file edits you did not perform. Give actionable findings and measurable checks."},
-     {role:"user",content:"Overall objective: improve JARVIS safely.\nTask: "+child.task+"\nSuccess criteria: "+child.success+"\nParent agent findings:\n"+(child.parent_report||"No parent findings supplied.")+"\nRepository map:\n"+repoMap+"\nRelevant source excerpts:\n"+codeContext}
-    ],700);
-    row.status="completed";await onProgress("agent-complete","Child agent "+child.role+" completed.",{agent_id:child.id,parent_id:child.parent,depth:child.depth});
-    return {...child,report,status:"completed"};
-   }catch(error){
-    row.status="failed";const message=String(error?.message||error).slice(0,180);
-    await onProgress("agent-failed","Child agent "+child.role+" failed: "+message,{agent_id:child.id,parent_id:child.parent,depth:child.depth});
-    return {...child,report:"Child agent failed: "+message,status:"failed"};
-   }
-  }));
-  reports.push(...completed);
-  frontier=completed.filter(x=>x.status==="completed");
- }
- return {reports,agents:registry};
-}
-
 async function discoverAutonomousGoal(env,token,repo,tree,candidates,onProgress=async()=>{}){
  const query="official AI agent orchestration evaluation tracing regression tests prompt optimization software engineering agents";
  await onProgress("research","Searching current AI engineering guidance and reading the live JARVIS source.");
