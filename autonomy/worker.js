@@ -16,6 +16,30 @@ const BENCHMARK=[
 async function ensureTables(db){
  await db.prepare("CREATE TABLE IF NOT EXISTS jarvis_improvement_runs (id TEXT PRIMARY KEY,github_login TEXT NOT NULL,device_id TEXT NOT NULL,protocol_version INTEGER NOT NULL,metrics_json TEXT NOT NULL,decision_json TEXT NOT NULL,created_at INTEGER NOT NULL)").run();
  await db.prepare("CREATE INDEX IF NOT EXISTS jarvis_improvement_runs_owner_idx ON jarvis_improvement_runs(github_login,device_id,created_at)").run();
+ await db.prepare("CREATE TABLE IF NOT EXISTS jarvis_skill_learning (github_login TEXT NOT NULL,device_id TEXT NOT NULL,skill TEXT NOT NULL,helpful_count INTEGER NOT NULL DEFAULT 0,needs_work_count INTEGER NOT NULL DEFAULT 0,lesson TEXT NOT NULL,updated_at INTEGER NOT NULL,PRIMARY KEY(github_login,device_id,skill))").run();
+ const columns=await db.prepare("PRAGMA table_info(agent_feedback)").all();
+ if(!(columns.results||[]).some(column=>column.name==="skill")){
+  try{await db.prepare("ALTER TABLE agent_feedback ADD COLUMN skill TEXT NOT NULL DEFAULT 'general'").run();}
+  catch(error){const refreshed=await db.prepare("PRAGMA table_info(agent_feedback)").all();if(!(refreshed.results||[]).some(column=>column.name==="skill"))throw error;}
+ }
+}
+function lessonFor(skill,helpful,needsWork){
+ const total=helpful+needsWork;
+ if(total<3)return "Collect more feedback before changing this skill.";
+ if(needsWork>helpful)return "Needs-work ratings are higher. Prioritise clearer verification, ask for missing requirements, and check the result before responding.";
+ if(helpful>needsWork)return "Feedback is positive. Preserve the current approach and continue checking for regressions.";
+ return "Feedback is mixed. Inspect examples and avoid changing the skill until the cause is understood.";
+}
+async function updateSkillLearning(db,deviceId,since,now){
+ const rows=await db.prepare("SELECT skill,SUM(CASE WHEN rating='helpful' THEN 1 ELSE 0 END) AS helpful,SUM(CASE WHEN rating='needs_work' THEN 1 ELSE 0 END) AS needs_work FROM agent_feedback WHERE github_login=? AND device_id=? AND created_at>=? GROUP BY skill").bind(OWNER,deviceId,since).all();
+ const results=[];
+ for(const row of rows.results||[]){
+  const skill=["calculations","planning","coding","research","general"].includes(row.skill)?row.skill:"general";
+  const helpful=Number(row.helpful||0),needsWork=Number(row.needs_work||0),lesson=lessonFor(skill,helpful,needsWork);
+  await db.prepare("INSERT INTO jarvis_skill_learning (github_login,device_id,skill,helpful_count,needs_work_count,lesson,updated_at) VALUES (?,?,?,?,?,?,?) ON CONFLICT(github_login,device_id,skill) DO UPDATE SET helpful_count=excluded.helpful_count,needs_work_count=excluded.needs_work_count,lesson=excluded.lesson,updated_at=excluded.updated_at").bind(OWNER,deviceId,skill,helpful,needsWork,lesson,now).run();
+  results.push({skill,helpful,needsWork,lesson});
+ }
+ return results;
 }
 function benchmark(){
  return BENCHMARK.map(([id,input,intent,contains])=>{
@@ -37,12 +61,13 @@ export async function runScheduledCycle(env,now=Date.now()){
    env.DB.prepare("SELECT metrics_json FROM jarvis_improvement_runs WHERE github_login=? AND device_id=? ORDER BY created_at DESC LIMIT 1").bind(OWNER,target.device_id).first()
   ]);
   const cases=benchmark(),prior=previous?.metrics_json?JSON.parse(previous.metrics_json):null;
+  const skillLearning=await updateSkillLearning(env.DB,target.device_id,since,now);
   const cycle=evaluateImprovementCycle({feedback:feedbackRows.results||[],benchmark:cases,previous:prior});
   const checks=assignSpecialistChecks({intent:"research self-improvement",changedFiles:["functions/api","functions/lib","public/app.js","migrations"]});
-  const metrics={...cycle.metrics,benchmark:cases,scheduled:true};
+  const metrics={...cycle.metrics,benchmark:cases,skillLearning,scheduled:true};
   const decision={...cycle.decision,codeChangesAllowed:false};
   await env.DB.prepare("INSERT INTO jarvis_improvement_runs (id,github_login,device_id,protocol_version,metrics_json,decision_json,created_at) VALUES (?,?,?,?,?,?,?)").bind(crypto.randomUUID(),OWNER,target.device_id,1,JSON.stringify(metrics),JSON.stringify(decision),now).run();
-  results.push({deviceId:target.device_id,benchmarkPassed:cycle.metrics.benchmarkPassed,benchmarkCases:cycle.metrics.benchmarkCases,feedbackCount:cycle.metrics.feedbackCount,rolesAssigned:checks.filter(x=>x.status==="assigned").length,promotion:decision.promotion});
+  results.push({deviceId:target.device_id,benchmarkPassed:cycle.metrics.benchmarkPassed,benchmarkCases:cycle.metrics.benchmarkCases,feedbackCount:cycle.metrics.feedbackCount,rolesAssigned:checks.filter(x=>x.status==="assigned").length,promotion:decision.promotion,skillsUpdated:skillLearning.length});
  }
  return {ok:true,scheduled:true,processed:results.length,results};
 }
