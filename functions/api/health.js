@@ -1,12 +1,36 @@
 import { JARVIS_IDENTITY } from "../lib/identity.js";
+import { runCoreEngine } from "../lib/core-engine.js";
+
 export async function onRequestGet({env}) {
-  const githubConfigured=Boolean(env.GITHUB_CLIENT_ID&&env.GITHUB_CLIENT_SECRET&&env.JARVIS_SESSION_SECRET&&env.DB);
-  const memoryConfigured=Boolean(env.DB);
+  let database="unavailable", databaseError=null;
+  if(env.DB){
+    try{
+      await env.DB.prepare("SELECT 1 AS ok").first();
+      database="reachable";
+    }catch(error){
+      database="error";
+      databaseError=String(error?.message||"D1 query failed").slice(0,160);
+    }
+  }
+  const probes=[
+    {id:"greeting",input:"Hello",intent:"greeting"},
+    {id:"arithmetic",input:"What is 17 + 25?",intent:"calculation",contains:"42"},
+    {id:"division-zero",input:"What is 10 / 0?",intent:"calculation",contains:"Division by zero"}
+  ].map(probe=>{
+    try{
+      const result=runCoreEngine(probe.input);
+      return {id:probe.id,passed:result.intent===probe.intent&&(!probe.contains||result.reply.toLowerCase().includes(probe.contains.toLowerCase()))};
+    }catch{return {id:probe.id,passed:false};}
+  });
+  const coreReady=probes.every(probe=>probe.passed);
+  const databaseReady=database==="reachable";
+  const status=coreReady&&databaseReady?"ok":"degraded";
   return Response.json({
-    status:"ok",service:"jarvis",version:"0.6.0",platform:"cloudflare-pages",
+    status,service:"jarvis",version:"0.6.0",platform:"cloudflare-pages",
     aiConfigured:false,engine:"independent-core",tokenMeteredInference:false,
-    capabilities:{chat:true,calculations:true,taskPlanning:true,voiceInput:true,voiceOutput:true,codingAgent:false,webResearch:true,persistentMemory:memoryConfigured},
-    configuration:{githubOAuth:githubConfigured,database:memoryConfigured,searchProvider:"DuckDuckGo",inferenceProvider:"none"},
+    capabilities:{chat:true,calculations:true,taskPlanning:true,voiceInput:false,voiceOutput:false,codingAgent:false,webResearch:false,persistentMemory:databaseReady},
+    configuration:{githubOAuth:Boolean(env.GITHUB_CLIENT_ID&&env.GITHUB_CLIENT_SECRET&&env.JARVIS_SESSION_SECRET&&env.DB),database:databaseReady,searchProvider:"none",inferenceProvider:"none"},
+    diagnostics:{database,databaseError,coreReady,coreProbes:probes,checkedAt:Date.now()},
     identityVersion:JARVIS_IDENTITY.version
-  },{headers:{"Cache-Control":"no-store"}});
+  },{status:status==="ok"?200:503,headers:{"Cache-Control":"no-store"}});
 }
