@@ -1,4 +1,5 @@
 import {getSession,json} from "../lib/security.js";
+import {getModelProvider} from "../lib/model-provider.js";
 import {AGENT_ROLES,normaliseEnabledRoles,AGENT_ROLE_GUIDANCE} from "../lib/agents.js";
 import {retrieveKnowledge} from "../lib/knowledge.js";
 import {PRINCIPAL_CONSTITUTION} from "../lib/principal.js";
@@ -24,7 +25,7 @@ export async function call(env,model,messages,max_tokens=1100){
  let lastError;
  for(let attempt=1;attempt<=3;attempt++){
   try{
-   const result=await env.AI.run(model,{messages,max_tokens,temperature:0.12,stream:false});
+   const provider=getModelProvider(env);if(!provider.AI)throw Error("No language-model provider is configured.");const result=await provider.AI.run(model,{messages,max_tokens,temperature:0.12,stream:false});
    const output=textOf(result);if(!output)throw Error("Model returned an empty response");return output;
   }catch(error){
    lastError=error;
@@ -145,7 +146,7 @@ export async function onRequestGet({request,env}){
 }
 export async function onRequestPost({request,env}){
  const auth=await safeOwner(request,env);if(auth.error)return auth.error;
- if(!env.AI||typeof env.AI.run!=="function")return reply({error:"Workers AI is not configured."},503);
+ if(!getModelProvider(env).AI)return reply({error:"No language-model provider is configured. Configure the independent provider or Cloudflare Workers AI."},503);
  let body;try{body=await request.json()}catch{return reply({error:"Invalid JSON body."},400);}
  const runId=clean(body?.runId,64);if(!/^[a-f0-9-]{16,64}$/i.test(runId))return reply({error:"A valid run identifier is required."},400);
  const now=Date.now(),owner=auth.session.github_login,device=auth.deviceId;
