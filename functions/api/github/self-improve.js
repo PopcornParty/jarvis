@@ -136,7 +136,7 @@ export { allowedPath, parseChanges };
 export async function onRequestPost({request,env}){
  const session=await getSession(request,env);
  if(!session||String(session.github_login||"").toLowerCase()!=="popcornparty")return json({error:"Sign in with the authorised owner account."},401);
- if(!env.AI||typeof env.AI.run!=="function")return json({error:"Workers AI is unavailable."},503);
+ if(!getModelProvider(env).AI)return json({error:"No language-model provider is configured. Configure the independent provider or Cloudflare Workers AI."},503);
  let body;try{body=await request.json()}catch{return json({error:"Invalid request."},400)}
  const goal=typeof body?.goal==="string"?body.goal.trim():"";
  const autonomous=body?.autonomous===true||!goal;
