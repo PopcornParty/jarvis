@@ -89,7 +89,7 @@ export async function runRecursiveAgents({parents,modelCall,repoMap="",codeConte
    const signature=(role+"|"+task).toLowerCase().replace(/\s+/g," ");
    if(seen.has(signature))continue;
    seen.add(signature);
-   candidates.push({id:"child-"+(registry.length+candidates.length+1),role,guidance,task,success:String(raw.success||"Provide evidence, findings and a measurable acceptance test.").slice(0,300),parent:raw.parent.id,parent_role:raw.parent.role,depth:generation});
+   candidates.push({id:"child-"+(registry.length+candidates.length+1),role,guidance,task,success:String(raw.success||"Provide evidence, findings and a measurable acceptance test.").slice(0,300),parent:raw.parent.id,parent_role:raw.parent.role,parent_report:String(raw.parent.report||"").slice(0,5000),depth:generation});
   }
   if(!candidates.length)break;
   for(const child of candidates){
