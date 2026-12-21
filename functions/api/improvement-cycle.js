@@ -65,6 +65,7 @@ export async function onRequestPost({request,env}){
   const metrics={...cycle.metrics,benchmark};
   const decision={...cycle.decision,codeChangesAllowed:false};
   await env.DB.prepare("INSERT INTO jarvis_improvement_runs (id,github_login,device_id,protocol_version,metrics_json,decision_json,created_at) VALUES (?,?,?,?,?,?,?)").bind(id,auth.session.github_login,auth.deviceId,1,JSON.stringify(metrics),JSON.stringify(decision),now).run();
-  return response({ok:true,id,stage:"complete",protocolVersion:1,metrics,investigations:cycle.investigations,decision,meta:cycle.meta,specialistChecks:checks,rolesUsed:checks.filter(x=>x.status==="assigned").map(x=>x.role),message:"Evidence cycle completed. This run measured the independent core and reviewed recorded feedback; it did not generate code or claim AI-agent execution."});
+  const learned=await env.DB.prepare("SELECT skill,helpful_count,needs_work_count,lesson,updated_at FROM jarvis_skill_learning WHERE github_login=? AND device_id=? ORDER BY skill").bind(auth.session.github_login,auth.deviceId).all();
+  return response({ok:true,id,stage:"complete",protocolVersion:1,metrics,skillLearning:learned.results||[],investigations:cycle.investigations,decision,meta:cycle.meta,specialistChecks:checks,rolesUsed:checks.filter(x=>x.status==="assigned").map(x=>x.role),message:"Evidence cycle completed. This run measured the independent core and reviewed recorded feedback; it did not generate code or claim AI-agent execution."});
  }catch(error){console.error("[JARVIS improvement cycle POST]",error?.message||error);return response({error:"The improvement cycle failed safely. "+String(error?.message||"").slice(0,180)},500);}
 }
