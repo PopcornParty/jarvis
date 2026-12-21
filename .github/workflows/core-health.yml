@@ -10,6 +10,10 @@ on:
       - "functions/lib/core-engine.js"
       - "functions/lib/core-engine.test.js"
       - "functions/api/chat.js"
+      - "functions/api/health.js"
+      - "public/app.js"
+      - "public/index.html"
+      - "wrangler.jsonc"
       - "package.json"
       - ".github/workflows/core-health.yml"
 
