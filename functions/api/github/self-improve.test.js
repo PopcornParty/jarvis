@@ -1,12 +1,23 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {allowedPath,parseChanges,isQuotaError} from "./self-improve.js";
+import {allowedPath,parseChanges,isQuotaError,model} from "./self-improve.js";
 
 test("self-improvement recognises provider-wide exhausted AI quota errors",()=>{
  assert.equal(isQuotaError(Object.assign(new Error("CLOUDFLARE_AI_QUOTA_EXHAUSTED"),{code:"AI_QUOTA_EXHAUSTED"})),true);
  assert.equal(isQuotaError(new Error("You used up your daily free allocation of neurons.")),true);
  assert.equal(isQuotaError(new Error("Workers AI request timed out")),false);
  assert.equal(isQuotaError(new Error("Invalid model response")),false);
+});
+test("self-improvement invokes the model assigned to each specialist",async()=>{
+ let selected="";
+ const result=await model({AI:{async run(name){selected=name;return {response:"specialist report"};}}},[{role:"user",content:"test"}],100,"@cf/qwen/qwen2.5-coder-32b-instruct");
+ assert.equal(selected,"@cf/qwen/qwen2.5-coder-32b-instruct");
+ assert.equal(result,"specialist report");
+});
+test("self-improvement does not retry exhausted quota against another model",async()=>{
+ const attempted=[];
+ await assert.rejects(()=>model({AI:{async run(name){attempted.push(name);throw new Error("CLOUDFLARE_AI_QUOTA_EXHAUSTED");}}},[{role:"user",content:"test"}],100,"@cf/test/specialist"),error=>error.code==="AI_QUOTA_EXHAUSTED");
+ assert.deepEqual(attempted,["@cf/test/specialist"]);
 });
 test("self-improvement accepts application and test source but blocks security and deployment files",()=>{
  assert.equal(allowedPath("public/app.js"),false);
