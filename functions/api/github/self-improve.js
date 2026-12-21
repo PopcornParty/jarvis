@@ -1,4 +1,5 @@
 import { getSession, json } from "../../lib/security.js";
+import {getModelProvider} from "../../lib/model-provider.js";
 
 const GH="https://api.github.com";
 const MAX_FILES=3, MAX_FILE_CHARS=120000;
@@ -36,7 +37,7 @@ async function gh(token,path,method="GET",body){
 }
 export async function model(env,messages,max_tokens,modelOverride){
  let result;
- try{result=await env.AI.run(modelOverride||env.JARVIS_CODER_MODEL||env.JARVIS_MASTER_MODEL||env.JARVIS_MODEL||"@cf/zai-org/glm-4.7-flash",{messages,max_tokens,temperature:0.1,stream:false});}
+ try{const provider=getModelProvider(env);if(!provider.AI)throw Error("No language-model provider is configured.");result=await provider.AI.run(modelOverride||env.JARVIS_CODER_MODEL||env.JARVIS_MASTER_MODEL||env.JARVIS_MODEL||"@cf/zai-org/glm-4.7-flash",{messages,max_tokens,temperature:0.1,stream:false});}
  catch(error){
   const message=String(error?.message||error);
   if(isQuotaError(error)){
