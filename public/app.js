@@ -204,7 +204,7 @@ async function runAutoImprovement(){
    await waitIfPaused();if(autoStopRequested)break;
    autoCycle++;$("#autoStatus").textContent="Cycle "+autoCycle+": discovering the next worthwhile improvement…";
    logAuto("Cycle "+autoCycle+" · Inspecting repository","Reading the current repository tree and selecting safe source files.");
-   logAuto("Research phase started","The server is beginning external documentation search and parallel specialist analysis. Individual model-call progress is not exposed by the current API.");
+   logAuto("Research phase started","The server is beginning external research, recursive agent delegation and implementation. Live server events will appear below.");
    let progressTimer=null,progressBusy=false,seenProgress=0;const progressId=crypto.randomUUID();
    progressTimer=setInterval(async()=>{if(progressBusy)return;progressBusy=true;try{const snapshot=await api("/api/agent-progress?id="+encodeURIComponent(progressId));const p=snapshot.progress;if(p){for(const event of (p.events||[])){if(event.sequence>seenProgress){seenProgress=event.sequence;logAuto(event.stage,event.message);}}}}catch{}finally{progressBusy=false}},900);
    try{
@@ -213,11 +213,12 @@ async function runAutoImprovement(){
     if(result.pull_request)autoStats.prs++;
     if(result.files?.some(path=>path==="functions/lib/agents.js"||path==="functions/lib/knowledge.js"||path==="public/agents.js"))autoStats.agent++;
     const team=(result.agents||[]).join(", ");
+    if(result.agent_tree?.length)logAuto("Recursive agent tree",result.agent_tree.map(x=>x.role+" ← "+(x.parent||"principal")).join(" · "));
     logAuto(result.pull_request?"Draft improvement prepared":"Improvement cycle complete",result.category+": "+(result.goal||result.summary)+" · "+(result.research_count||0)+" web sources · "+team,result.pull_request,result.number);
     $("#autoStatus").textContent="Cycle "+autoCycle+" complete. "+(result.pull_request?"Draft PR #"+result.number+" is ready for review.":"No code proposal was created.");
    }catch(error){
     autoStats.failed++;logAuto("Cycle "+autoCycle+" failed",error.message+" · No completed agent or research counts were added for this failed request.");$("#autoStatus").textContent="Cycle "+autoCycle+" encountered an issue: "+error.message;
-   }
+   }finally{if(progressTimer)clearInterval(progressTimer)}
    saveAutoState();renderAuto();
    if(!autoStopRequested){await delay(5000);await waitIfPaused()}
   }
