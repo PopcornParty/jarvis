@@ -31,3 +31,6 @@ CREATE TABLE IF NOT EXISTS jarvis_self_training_runs (
 );
 CREATE INDEX IF NOT EXISTS jarvis_self_training_owner_idx
 ON jarvis_self_training_runs(github_login,device_id,created_at DESC);
+
+-- Retire the old manually entered lesson store; automatic specialist learning uses agent_specialists.lessons_json.
+DELETE FROM agent_lessons;
