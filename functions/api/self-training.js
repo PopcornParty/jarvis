@@ -32,7 +32,7 @@ export async function call(env,model,messages,max_tokens=1100){
    lastError=error;
    const message=String(error?.message||error);
    if(isModelQuotaError(error)){
-    const quotaError=Error("CLOUDFLARE_AI_QUOTA_EXHAUSTED: Workers AI daily free allocation is exhausted. No model fallback can use this same exhausted allocation. Wait for the daily reset or configure a separately funded/available inference provider.");
+    const quotaError=Error("AI_QUOTA_EXHAUSTED: The configured model provider is rate-limited or out of quota. No further model calls will be attempted in this run. Wait for the provider reset or use an available inference provider.");
     quotaError.code="AI_QUOTA_EXHAUSTED";throw quotaError;
    }
    const retryable=/load failed|network|fetch|timeout|temporar|429|5\\d\\d|overloaded|capacity/i.test(message);
