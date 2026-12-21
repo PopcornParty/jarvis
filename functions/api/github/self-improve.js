@@ -187,6 +187,12 @@ export async function onRequestPost({request,env}){
  try{
   const meta=await gh(session.access_token,`/repos/${repo}`);
   const base=meta.default_branch;
+  const openPulls=await gh(session.access_token,`/repos/${repo}/pulls?state=open&per_page=100`);
+  const pendingPull=openPulls.find(item=>String(item.head?.ref||"").startsWith("jarvis/self-improve-"));
+  if(pendingPull){
+   await emitProgress("waiting","An earlier JARVIS update is still awaiting automated tests and deployment.",{status:"waiting",pull_request:pendingPull.html_url,number:pendingPull.number});
+   return json({ok:true,pending:true,summary:"Waiting for the previous update's CI checks.",pull_request:pendingPull.html_url,number:pendingPull.number,checks:"The previous update must pass JARVIS CI before another update is created."});
+  }
   const ref=await gh(session.access_token,`/repos/${repo}/git/ref/heads/${encodeURIComponent(base)}`);
   const tree=await gh(session.access_token,`/repos/${repo}/git/trees/${ref.object.sha}?recursive=1`);
   if(tree.truncated)throw Error("Repository tree was truncated; no changes were made.");
@@ -246,10 +252,10 @@ export async function onRequestPost({request,env}){
   const commitTree=await gh(session.access_token,`/repos/${repo}/git/trees`,"POST",{base_tree:tree.sha,tree:blobs});
   const commit=await gh(session.access_token,`/repos/${repo}/git/commits`,"POST",{message:"JARVIS: "+changes.summary,tree:commitTree.sha,parents:[ref.object.sha]});
   await gh(session.access_token,`/repos/${repo}/git/refs/heads/${encodeURIComponent(branch)}`,"PATCH",{sha:commit.sha});
-  const pr=await gh(session.access_token,`/repos/${repo}/pulls`,"POST",{title:"JARVIS self-improvement: "+changes.summary,head:branch,base,body:"## JARVIS self-improvement proposal\n\n"+changes.summary+"\n\n"+(autonomousPlan?"**Autonomous category:** "+autonomousPlan.category+"\n\n**Why selected:** "+autonomousPlan.reason+"\n\n**Recursive specialist team:** "+autonomousPlan.agentReports.map(x=>x.role+" ("+(x.parent_role||x.parent||"principal")+")").join(", ")+"; plus independent Quality Reviewer.\n\n**Research sources:**\n"+autonomousPlan.sources.map(s=>"- ["+s.title+"]("+s.url+")").join("\n")+"\n\n":"")+"Files changed: "+changes.changes.map(x=>"`"+x.path+"`").join(", ")+"\n\nThis is a draft proposal. GitHub Actions CI will run automatically. Review the diff and test results before merging. JARVIS never merges or deploys this change." ,draft:true});
+  const pr=await gh(session.access_token,`/repos/${repo}/pulls`,"POST",{title:"JARVIS self-improvement: "+changes.summary,head:branch,base,body:"## JARVIS self-improvement proposal\n\n"+changes.summary+"\n\n"+(autonomousPlan?"**Autonomous category:** "+autonomousPlan.category+"\n\n**Why selected:** "+autonomousPlan.reason+"\n\n**Recursive specialist team:** "+autonomousPlan.agentReports.map(x=>x.role+" ("+(x.parent_role||x.parent||"principal")+")").join(", ")+"; plus independent Quality Reviewer.\n\n**Research sources:**\n"+autonomousPlan.sources.map(s=>"- ["+s.title+"]("+s.url+")").join("\n")+"\n\n":"")+"Files changed: "+changes.changes.map(x=>"`"+x.path+"`").join(", ")+"\n\nJARVIS CI runs syntax and regression tests. If every required check passes, the dedicated workflow automatically merges this self-improvement PR to main. Cloudflare Pages then deploys from main when its Git integration is enabled. Failed checks leave the live version unchanged." ,draft:false});
   branchCreated=null;
-  await emitProgress("complete","Draft pull request created. Nothing was merged or deployed.",{status:"completed",pull_request:pr.html_url,number:pr.number});
-  return json({ok:true,summary:changes.summary,goal:effectiveGoal,category:autonomousPlan?.category||"Manual improvement",reason:autonomousPlan?.reason||"",research_count:autonomousPlan?.researchCount||0,agents:autonomousPlan?autonomousPlan.agentReports.map(x=>x.role).concat(["Independent Reviewer"]):["Repository Investigator","Code Engineer"],agent_tree:autonomousPlan?autonomousPlan.agentTree:[],files:changes.changes.map(x=>x.path),branch,pull_request:pr.html_url,number:pr.number,checks:"GitHub Actions will test this draft PR."});
+  await emitProgress("complete","Tested update proposal created. It will merge automatically only after all CI checks pass.",{status:"completed",pull_request:pr.html_url,number:pr.number});
+  return json({ok:true,summary:changes.summary,goal:effectiveGoal,category:autonomousPlan?.category||"Requested improvement",reason:autonomousPlan?.reason||"",research_count:autonomousPlan?.researchCount||0,agents:autonomousPlan?autonomousPlan.agentReports.map(x=>x.role).concat(["Independent Reviewer"]):["Repository Investigator","Code Engineer"],agent_tree:autonomousPlan?autonomousPlan.agentTree:[],files:changes.changes.map(x=>x.path),branch,pull_request:pr.html_url,number:pr.number,checks:"JARVIS CI runs syntax and regression tests; auto-merge is gated on success."});
  }catch(error){
   if(branchCreated){
    try{
