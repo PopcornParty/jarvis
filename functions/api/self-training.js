@@ -103,9 +103,17 @@ export async function onRequestPost({request,env}){
    {role:"system",content:"You are JARVIS's Master Intelligence and Prompt Engineer. You must improve the actual persistent master operating prompt using the repository, retrieved knowledge, web research and specialist findings. Produce a compact, specific, testable operating prompt that improves reasoning, self-auditing, bug discovery, research quality, delegation and honest reporting. Preserve user intent and existing safety/security/privacy constraints. Never add instructions to bypass safeguards, expose secrets, execute unapproved changes, or claim capabilities not present. Return ONLY JSON {\"prompt_text\":\"...\",\"summary\":\"...\",\"strengths\":[\"...\"],\"weaknesses\":[\"...\"],\"bugs\":[\"...\"],\"improvements\":[\"...\"],\"quality_score\":0-10}. Keep prompt_text under 7000 characters."},
    {role:"user",content:"EXISTING MASTER PROMPT:\n"+(prior?.prompt_text||"No learned master prompt yet.")+"\nSTATIC PRINCIPAL CONSTITUTION:\n"+PRINCIPAL_CONSTITUTION+"\nKNOWLEDGE:\n"+knowledge+"\nCODE AUDIT:\n"+code+"\nWEB RESEARCH LEADS:\n"+sources+"\nSPECIALIST REPORTS:\n"+reports}
   ],2600);
-  const p=parseObject(generated),promptText=clean(p?.prompt_text,7000),score=Number(p?.quality_score);
+  const p=parseObject(generated),promptText=clean(p?.prompt_text,7000);
   if(!p||promptText.length<100)throw Error("Master Prompt Engineer did not produce a valid prompt; no master prompt was replaced.");
-  if(!Number.isFinite(score)||score<7)throw Error("Independent quality threshold was not met; the current master prompt was preserved.");
+  const qualityReview=await call(env,env.JARVIS_CRITIC_MODEL||"@cf/mistralai/mistral-small-3.1-24b-instruct",[
+   {role:"system",content:"You are an independent quality evaluator. You did not generate this prompt. Compare it with the existing master prompt and score correctness, usefulness, testability, safety preservation, and whether it adds concrete capability rather than vague claims. Reject regressions and self-congratulation. Return ONLY JSON {\\"score\\":0-10,\\"issues\\":[\\"...\\"]}."},
+   {role:"user",content:"EXISTING PROMPT:\\n"+(prior?.prompt_text||"None")+
+    "\\nPROPOSED PROMPT:\\n"+promptText+
+    "\\nSPECIALIST FINDINGS:\\n"+reports+
+    "\\nCODE/RESEARCH EVIDENCE:\\n"+code.slice(0,10000)+"\\n"+sources.slice(0,3000)}
+  ],1000);
+  const judged=parseObject(qualityReview),score=Number(judged?.score);
+  if(!Number.isFinite(score)||score<7)throw Error("Independent critic rejected the master prompt (score "+(Number.isFinite(score)?score:"unavailable")+"/10). Existing prompt was preserved. "+(Array.isArray(judged?.issues)?judged.issues.slice(0,3).join("; "):""));
   const strengths=Array.isArray(p.strengths)?p.strengths.slice(0,10).map(x=>clean(x,280)):[],weaknesses=Array.isArray(p.weaknesses)?p.weaknesses.slice(0,10).map(x=>clean(x,280)):[],bugs=Array.isArray(p.bugs)?p.bugs.slice(0,12).map(x=>clean(x,320)):[],improvements=Array.isArray(p.improvements)?p.improvements.slice(0,12).map(x=>clean(x,320)):[];
   const version=(prior?.version||0)+1;
   await env.DB.prepare("INSERT INTO jarvis_master_profiles (github_login,device_id,version,prompt_text,strengths_json,weaknesses_json,updated_at) VALUES (?,?,?,?,?,?,?) ON CONFLICT(github_login,device_id) DO UPDATE SET version=excluded.version,prompt_text=excluded.prompt_text,strengths_json=excluded.strengths_json,weaknesses_json=excluded.weaknesses_json,updated_at=excluded.updated_at").bind(owner,device,version,promptText,JSON.stringify(strengths),JSON.stringify(weaknesses),Date.now()).run();
