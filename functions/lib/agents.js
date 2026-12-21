@@ -64,7 +64,7 @@ export async function runMultiAgent(env,messages,lessons=[],options={}){
    const a=agents.find(x=>x.id===item.id);if(!a)continue;
    a.status="running";await emit("agent-start",a.role+" started"+(a.parent?" (delegated by "+a.parent+")":"")+".");
    try{
-    const prompt=["You are a task-specific JARVIS specialist agent. You are a real model invocation assigned one bounded task.",sharedSystem,roleGuidance[item.role]||item.guidance||("Act as a specialist in "+item.role+"."),"Complete only your assignment. Be rigorous and honest. Do not claim browsing, testing, execution or file changes unless actually performed. Identify evidence, assumptions and unresolved risks.",prefs.length?"Relevant owner preference context:\n"+prefs.join("\n"):""].join("\n\n");
+    const prompt=["You are a task-specific JARVIS specialist agent. You are a real model invocation assigned one bounded task.",sharedSystem,item.guidance||roleGuidance[item.role]||("Act as a specialist in "+item.role+"."),"Complete only your assignment. Be rigorous and honest. Do not claim browsing, testing, execution or file changes unless actually performed. Identify evidence, assumptions and unresolved risks.",prefs.length?"Relevant owner preference context:\n"+prefs.join("\n"):""].join("\n\n");
     const output=await timed(ask(env,modelFor(env,item.role),[{role:"system",content:prompt},{role:"user",content:"Overall goal:\n"+plan.goal+"\nYour assignment:\n"+item.task+"\nSuccess criteria:\n"+item.success+"\nContext:\n"+context}],1200));
     a.status="completed";completed++;results.push({...item,output});await emit("agent-complete",a.role+" completed its assigned task.");
    }catch(e){a.status="failed";failed++;results.push({...item,output:"",error:clip(e?.message||e,220)});await emit("agent-failed",a.role+" failed: "+clip(e?.message||e,160));}
@@ -78,7 +78,7 @@ export async function runMultiAgent(env,messages,lessons=[],options={}){
  while(frontier.length&&agents.length<MAX_AGENTS){
   const candidates=[];
   for(const parent of frontier){
-   if(parent.depth+1>=MAX_DEPTH||agents.length+candidates.length>=MAX_AGENTS)continue;
+   if(parent.depth+1>=MAX_DEPTH||agents.length>=MAX_AGENTS)continue;
    await emit("delegation-planning","Principal is checking whether "+parent.role+" found a distinct subproblem worth delegating.");
    try{
     const rawChildren=await ask(env,master,[
