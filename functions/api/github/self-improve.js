@@ -34,7 +34,7 @@ async function gh(token,path,method="GET",body){
  if(!r.ok)throw Error(d.message||`GitHub request failed (${r.status})`);
  return d;
 }
-async function model(env,messages,max_tokens,modelOverride){
+export async function model(env,messages,max_tokens,modelOverride){
  let result;
  try{result=await env.AI.run(modelOverride||env.JARVIS_CODER_MODEL||env.JARVIS_MASTER_MODEL||env.JARVIS_MODEL||"@cf/zai-org/glm-4.7-flash",{messages,max_tokens,temperature:0.1,stream:false});}
  catch(error){
