@@ -99,7 +99,11 @@ export async function onRequestPost({request,env}) {
     if(result instanceof ReadableStream)return new Response(result,{status:200,headers:{...headers,"Content-Type":"text/event-stream","X-Accel-Buffering":"no"}});
     reply=extractReply(result);
     if(reply.trim())break;
-   }catch(error){lastModelError=error;console.error("[JARVIS AI attempt]",attempt+1,error?.message||error)}
+   }catch(error){
+    lastModelError=error;
+    console.error("[JARVIS AI attempt]",attempt+1,error?.message||error);
+    if(/CLOUDFLARE_AI_QUOTA_EXHAUSTED|AI_QUOTA_EXHAUSTED|4006|daily free allocation|neurons/i.test(String(error?.message||error)))break;
+   }
   }
   if(!reply.trim()){
    const core=runCoreEngine(messages.filter(item=>item.role==="user").at(-1)?.content||"");
