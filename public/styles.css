@@ -118,3 +118,7 @@ body::before{content:"";position:fixed;inset:0;pointer-events:none;z-index:0;opa
 .auto-log-item a{display:inline-block;margin-top:8px;color:#72d3ff;font-size:10px}
 .auto-disclaimer{margin-top:14px}
 @media(max-width:540px){.auto-heading h3{font-size:16px}.auto-orb{width:48px;height:48px;font-size:17px}.auto-stats{grid-template-columns:repeat(2,minmax(0,1fr))}.auto-controls>*{flex:1;justify-content:center}}
+
+/* Retired: coding and self-update now belong in the main conversation. */
+#codeView,#trainView{display:none!important}
+.nav-item[data-view="code"],.nav-item[data-view="train"]{display:none!important}
