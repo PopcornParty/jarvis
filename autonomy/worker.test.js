@@ -4,7 +4,7 @@ import {runScheduledCycle} from "./worker.js";
 
 function mockDb(){
  const inserts=[];
- const db={prepare(sql){return {args:[],bind(...args){this.args=args;return this;},async run(){if(sql.includes("INSERT INTO jarvis_improvement_runs"))inserts.push(this.args);return {success:true};},async all(){if(sql.includes("FROM agent_specialists WHERE"))return {results:[{github_login:"popcornparty",device_id:"12345678-1234-1234-1234-123456789abc"}]};if(sql.includes("SELECT rating FROM agent_feedback"))return {results:[{rating:"helpful"},{rating:"needs_work"}]};return {results:[]};},async first(){if(sql.includes("SELECT metrics_json"))return null;return null;}};}};
+ const db={prepare(sql){return {args:[],bind(...args){this.args=args;return this;},async run(){if(sql.includes("INSERT INTO jarvis_improvement_runs"))inserts.push(this.args);if(sql.includes("INSERT INTO jarvis_skill_learning"))inserts.push(["skill",...this.args]);return {success:true};},async all(){if(sql.includes("FROM agent_specialists WHERE"))return {results:[{github_login:"popcornparty",device_id:"12345678-1234-1234-1234-123456789abc"}]};if(sql.includes("SELECT rating FROM agent_feedback"))return {results:[{rating:"helpful"},{rating:"needs_work"}]};if(sql.includes("GROUP BY skill"))return {results:[{skill:"coding",helpful:1,needs_work:2}]};return {results:[]};},async first(){if(sql.includes("SELECT metrics_json"))return null;return null;}};}};
  return {db,inserts};
 }
 test("scheduled cycle records benchmark and feedback evidence without code changes",async()=>{
@@ -13,7 +13,7 @@ test("scheduled cycle records benchmark and feedback evidence without code chang
  assert.equal(result.processed,1);
  assert.equal(result.results[0].benchmarkCases,8);
  assert.equal(result.results[0].rolesAssigned,15);
- assert.equal(inserts.length,1);
+ assert.equal(inserts.length,2);assert.equal(inserts[0][0],"skill");assert.match(inserts[0][6],/Needs-work ratings are higher/);
  const metrics=JSON.parse(inserts[0][4]),decision=JSON.parse(inserts[0][5]);
  assert.equal(metrics.scheduled,true);
  assert.equal(decision.codeChangesAllowed,false);
