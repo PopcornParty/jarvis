@@ -109,7 +109,7 @@ export async function onRequestPost({request,env}){
     .map(x=>x.path).slice(0,80);
   let effectiveGoal=goal,autonomousPlan=null;
   if(autonomous){
-   autonomousPlan=await discoverAutonomousGoal(env,session.access_token,repo,tree,candidates);
+   autonomousPlan=await discoverAutonomousGoal(env,session.access_token,repo,{sha:ref.object.sha},candidates);
    effectiveGoal=autonomousPlan.goal;
   }
   const selection=await model(env,[
