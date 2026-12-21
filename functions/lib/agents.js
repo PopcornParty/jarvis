@@ -55,11 +55,13 @@ export async function runMultiAgent(env,messages,lessons=[],options={}){
  const plan=parsePlan(raw,enabledRoles);
  if(!plan){const direct=await ask(env,master,[{role:"system",content:"You are JARVIS. Answer accurately and never claim unperformed actions."},...conv],1300);await emit("complete","No valid delegation plan was needed; principal answered directly.");return {reply:direct,mode:"master-direct",workers:[],stats:{planned:0,completed:0,failed:0,duration_ms:Date.now()-startedAt},quality:{status:"planning-fallback"}};}
  const specialistTraining=new Map();
- await Promise.all([...new Set(plan.tasks.map(t=>t.role))].map(async role=>{
-  if(options.voiceMode){specialistTraining.set(role,{profile:{mission:roleGuidance[role]||role,playbook:roleGuidance[role]||role,knowledge:"",examples:"",checks:""},lessons:[],version:1,status:"provisional"});return;}
+ const trainingRoles=[...new Set(plan.tasks.map(t=>t.role))];let trainingCursor=0;
+ async function trainingLane(){while(true){const role=trainingRoles[trainingCursor++];if(!role)return;
+  if(options.voiceMode){specialistTraining.set(role,{profile:{mission:roleGuidance[role]||role,playbook:roleGuidance[role]||role,knowledge:"",examples:"",checks:""},lessons:[],version:1,status:"provisional"});continue;}
   const training=await loadOrTeachSpecialist({env,role,baseGuidance:roleGuidance[role]||("Act as a specialist in "+role+"."),sharedKnowledge:sharedSystem,owner:options.githubLogin||"",deviceId:options.deviceId||"",ask:(e,m,msg,t)=>ask(e,m,msg,t,0.1),model:master});
   specialistTraining.set(role,training);
- }));
+ }}
+ await Promise.all(Array.from({length:Math.min(4,trainingRoles.length)},trainingLane));
  const seen=new Set();
  for(const t of plan.tasks){if(agents.length>=MAX_AGENTS)break;if(seen.has(t.id))t.id="agent-"+(agents.length+1);seen.add(t.id);agents.push({id:t.id,role:t.role,parent:null,depth:0,status:"queued",task:t.task});}
  const results=[];
