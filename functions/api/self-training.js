@@ -129,8 +129,10 @@ export async function onRequestPost({request,env}){
     const profile={mission:clean(p.mission,500),playbook:clean(p.playbook,1800),knowledge:clean(p.knowledge,1400),examples:clean(p.examples,800),checks:clean(p.checks,700)};
     const saved=await env.DB.prepare("INSERT INTO agent_specialists (github_login,device_id,role,version,profile_json,lessons_json,successful_runs,average_score,status,updated_at) VALUES (?,?,?,1,?,'[]',0,0,'provisional',?) ON CONFLICT(github_login,device_id,role) DO UPDATE SET version=agent_specialists.version+1,profile_json=excluded.profile_json,updated_at=excluded.updated_at").bind(owner,device,role,JSON.stringify(profile),Date.now()).run();
     const score=Number.isFinite(Number(p.score))?Math.max(0,Math.min(10,Number(p.score))):null;
-    outcomes.push({role,status:"trained",model,score,findings:Array.isArray(p.findings)?p.findings.slice(0,5).map(x=>clean(x,280)):[]});
-   }catch(error){outcomes.push({role,status:"failed",model,error:clean(error?.message||error,240)});}
+    const findings=Array.isArray(p.findings)?p.findings.slice(0,5).map(x=>clean(x,280)):[];
+    outcomes.push({role,status:"trained",model,score,findings});
+    await recordProgress(env.DB,runId,"SPECIALIST TRAINED · "+role,"Model: "+model+" · self-score: "+(score??"unscored")+"/10. Findings: "+(findings.join(" | ")||"No actionable findings returned."));
+   }catch(error){const message=clean(error?.message||error,240);outcomes.push({role,status:"failed",model,error:message});await recordProgress(env.DB,runId,"SPECIALIST FAILED · "+role,"Model: "+model+" · "+message).catch(()=>{});}
   }}
   await Promise.all(Array.from({length:Math.min(4,roles.length)},lane));
   await recordProgress(env.DB,runId,"SPECIALISTS COMPLETE",outcomes.filter(x=>x.status==="trained").length+" specialists trained; "+outcomes.filter(x=>x.status==="failed").length+" failed. Preparing the model benchmark.");
