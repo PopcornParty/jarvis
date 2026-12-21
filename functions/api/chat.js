@@ -5,15 +5,16 @@ import { PRINCIPAL_CONSTITUTION } from "../lib/principal.js";
 import { getSession } from "../lib/security.js";
 import { runMultiAgent, shouldOrchestrate } from "../lib/agents.js";
 import { runCoreEngine } from "../lib/core-engine.js";
+import { getModelProvider } from "../lib/model-provider.js";
 const MAX_MESSAGES=40,MAX_CONTENT_LENGTH=30000,DEFAULT_MODEL="@cf/zai-org/glm-4.7-flash";
-export function coreFallback(core,{providerAttempted=false,error=null}={}){
+export function coreFallback(core,{providerAttempted=false,error=null,provider="cloudflare-workers-ai"}={}){
  if(core.intent!=="unsupported")return core.reply;
  if(!providerAttempted)return core.reply;
  const message=String(error?.message||error||"");
  if(/CLOUDFLARE_AI_QUOTA_EXHAUSTED|AI_QUOTA_EXHAUSTED|4006|daily free allocation|neurons/i.test(message)){
-  return "My independent core is running, but this request needs language-model reasoning. I attempted Cloudflare Workers AI, but its available allocation is exhausted. I stopped further model calls; no AI fallback was available. I can still calculate expressions and create basic task plans.";
+  return provider==="openai-compatible"?"My independent core is running, but the separately configured language-model provider is rate-limited or out of quota. I stopped further model calls. I can still calculate expressions and create basic task plans.":"My independent core is running, but Cloudflare Workers AI is out of quota. I stopped further calls to that allocation. Configure a separate provider to restore language-model reasoning; I can still calculate expressions and create basic task plans.";
  }
- return "My independent core is running, but this request needs language-model reasoning. I attempted the configured Cloudflare Workers AI provider, but it did not return a usable answer. I can still calculate expressions and create basic task plans; broader reasoning, research and code generation need a working model provider.";
+ return "My independent core is running, but the "+(provider==="openai-compatible"?"separately configured language-model provider":"Cloudflare Workers AI provider")+" did not return a usable answer. I can still calculate expressions and create basic task plans; broader reasoning, research and code generation need a working model provider.";
 }
 export function classifySkillForPrompt(message){
  const text=String(message||"").toLowerCase();
@@ -91,8 +92,11 @@ export async function onRequestPost({request,env}) {
   }
   // Retrieve only the knowledge relevant to this request, with core truth/reasoning always included.
   system.push(retrieveKnowledge(messages.map(item=>item.content).join("\n"),{limit:5,maxChars:7800}));
-  // Independent core fallback: deterministic capabilities remain available when the model provider is absent or quota-limited.
-  if(!env.AI||typeof env.AI.run!=="function"){
+  // Prefer a separately configured OpenAI-compatible provider; otherwise use Workers AI.
+  const configuredModel=getModelProvider(env),modelAI=configuredModel.AI,modelProvider=configuredModel.provider;
+  const modelEnv={...env,AI:modelAI};
+  // Independent core fallback is used only when no language model is configured.
+  if(!modelAI){
    const core=runCoreEngine(messages.filter(item=>item.role==="user").at(-1)?.content||"",{history:messages});
    return Response.json({reply:core.reply,assistant:"JARVIS",version:"1.0.0",mode:"independent-core",core:{intent:core.intent,confidence:core.confidence},provider:"none"},{status:200,headers});
   }
@@ -103,11 +107,11 @@ export async function onRequestPost({request,env}) {
    let progressCleanupDone=false;
    const onProgress=progressId&&env.DB?async progress=>{try{const now=Date.now();if(!progressCleanupDone){progressCleanupDone=true;try{await env.DB.prepare("DELETE FROM agent_progress WHERE expires_at<?").bind(now).run();}catch{}}await env.DB.prepare("INSERT INTO agent_progress (request_id,github_login,device_id,payload,updated_at,expires_at) VALUES (?,?,?,?,?,?) ON CONFLICT(request_id) DO UPDATE SET payload=excluded.payload,updated_at=excluded.updated_at,expires_at=excluded.expires_at WHERE json_extract(excluded.payload,'$.sequence') >= json_extract(agent_progress.payload,'$.sequence')").bind(progressId,session.github_login,deviceId,JSON.stringify(progress),now,now+15*60*1000).run();}catch(error){console.warn("[JARVIS progress write unavailable]",error?.message||error)}}:undefined;
    let coordinated;
-   try{coordinated=await runMultiAgent(env,[{role:"system",content:system.join("\n\n")},...messages],[],{enabledRoles,onProgress,githubLogin:session.github_login,deviceId,voiceMode});}
+   try{coordinated=await runMultiAgent(modelEnv,[{role:"system",content:system.join("\n\n")},...messages],[],{enabledRoles,onProgress,githubLogin:session.github_login,deviceId,voiceMode});}
    catch(error){
     console.error("[JARVIS multi-agent provider unavailable]",error?.message||error);
     const core=runCoreEngine(messages.filter(item=>item.role==="user").at(-1)?.content||"",{history:messages});
-    return Response.json({reply:coreFallback(core,{providerAttempted:true,error}),assistant:"JARVIS",version:"1.0.0",mode:"independent-core-fallback",core:{intent:core.intent,confidence:core.confidence},provider:"cloudflare-workers-ai",providerStatus:"unavailable"},{status:200,headers});
+    return Response.json({reply:coreFallback(core,{providerAttempted:true,error,provider:modelProvider}),assistant:"JARVIS",version:"1.0.0",mode:"independent-core-fallback",core:{intent:core.intent,confidence:core.confidence},provider:modelProvider,providerStatus:"unavailable"},{status:200,headers});
    }
    if(typeof coordinated?.reply!=="string"||!coordinated.reply.trim()){
     console.warn("[JARVIS multi-agent returned no usable reply; using independent core fallback]");
@@ -119,7 +123,7 @@ export async function onRequestPost({request,env}) {
   let result,reply="",lastModelError=null;
   for(let attempt=0;attempt<2;attempt++){
    try{
-    result=await env.AI.run(env.JARVIS_MASTER_MODEL||env.JARVIS_MODEL||DEFAULT_MODEL,{messages:[{role:"system",content:system.join("\n\n")},...messages],max_tokens:700,temperature:attempt?0.35:0.25,stream:false});
+    result=await modelAI.run(env.JARVIS_MASTER_MODEL||env.JARVIS_MODEL||DEFAULT_MODEL,{messages:[{role:"system",content:system.join("\n\n")},...messages],max_tokens:700,temperature:attempt?0.35:0.25,stream:false});
     if(result instanceof ReadableStream)return new Response(result,{status:200,headers:{...headers,"Content-Type":"text/event-stream","X-Accel-Buffering":"no"}});
     reply=extractReply(result);
     if(reply.trim())break;
@@ -132,7 +136,7 @@ export async function onRequestPost({request,env}) {
   if(!reply.trim()){
    const core=runCoreEngine(messages.filter(item=>item.role==="user").at(-1)?.content||"",{history:messages});
    const quota=/CLOUDFLARE_AI_QUOTA_EXHAUSTED|AI_QUOTA_EXHAUSTED|4006|daily free allocation|neurons/i.test(String(lastModelError?.message||lastModelError||""));
-   return Response.json({reply:coreFallback(core,{providerAttempted:true,error:lastModelError}),assistant:"JARVIS",version:"1.0.0",mode:"independent-core-fallback",core:{intent:core.intent,confidence:core.confidence},provider:"cloudflare-workers-ai",providerStatus:quota?"quota-exhausted":"unavailable"},{status:200,headers});
+   return Response.json({reply:coreFallback(core,{providerAttempted:true,error:lastModelError,provider:modelProvider}),assistant:"JARVIS",version:"1.0.0",mode:"independent-core-fallback",core:{intent:core.intent,confidence:core.confidence},provider:modelProvider,providerStatus:quota?"quota-exhausted":"unavailable"},{status:200,headers});
   }
   return Response.json({reply,assistant:"JARVIS",version:"0.9.0"},{status:200,headers});
  }catch(error){console.error("[JARVIS chat]",error?.message||error);return Response.json({error:"JARVIS could not complete the request. Please try again."},{status:502,headers})}
