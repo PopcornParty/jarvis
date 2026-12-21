@@ -8,7 +8,8 @@ on:
     branches: [main]
     paths:
       - "functions/lib/improvement-cycle.js"
-      - "functions/lib/improvement-cycle.test.js autonomy/worker.test.js"
+      - "functions/lib/improvement-cycle.test.js"
+      - "autonomy/worker.test.js"
       - "functions/lib/core-engine.js"
       - "functions/lib/core-engine.test.js"
       - "functions/api/chat.js"
@@ -44,4 +45,4 @@ jobs:
       - name: Validate core syntax
         run: node --check functions/lib/improvement-cycle.js && node --check functions/lib/improvement-cycle.test.js && node --check functions/lib/core-engine.js && node --check functions/lib/core-engine.test.js && node --check functions/api/chat.js && node --check functions/api/improvement-cycle.js && node --check autonomy/worker.js && node --check autonomy/worker.test.js
       - name: Run independent core tests
-        run: node --test functions/lib/core-engine.test.js functions/lib/improvement-cycle.test.js
+        run: node --test functions/lib/core-engine.test.js functions/lib/improvement-cycle.test.js autonomy/worker.test.js
