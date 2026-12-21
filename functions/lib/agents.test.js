@@ -74,7 +74,7 @@ test("multi-agent run reports real worker progress and run statistics",async()=>
   throw Error("Unexpected model stage: "+system.slice(0,80));
  }}};
  const result=await runMultiAgent(env,[{role:"system",content:"Use rigorous reasoning."},{role:"user",content:"Please design a substantial change while preserving the existing API and tests."}],[],{enabledRoles:["architect"],onProgress:event=>events.push(event)});
- assert.equal(result.stats.planned,3);
+ assert.equal(result.stats.planned,3,JSON.stringify({stats:result.stats,delegationCount,events:events.map(event=>({stage:event.stage,message:event.message}))}));
  assert.equal(result.stats.completed,3);
  assert.equal(result.stats.children,2);
  assert.equal(result.stats.generations,2);
