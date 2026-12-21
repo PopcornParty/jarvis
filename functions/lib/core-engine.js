@@ -81,8 +81,31 @@ function evaluateNaturalCalculation(text){
  if(match){const n=Number(match[1]);if(n<0)throw Error("A real square root cannot be calculated for a negative number.");return {expression:"√"+n,result:Math.sqrt(n),kind:"square-root"};}
  return null;
 }
-export function runCoreEngine(message){
+function continuePlan(message,history=[]){
+ const prior=[...(Array.isArray(history)?history:[])].reverse().find(item=>item?.role==="assistant"&&typeof item.content==="string"&&/Here's a .+ plan for .+:\n1\./i.test(item.content));
+ if(!prior)return null;
+ const steps=[...prior.content.matchAll(/^\d+\.\s+(.+)$/gm)].map(match=>match[1]);
+ if(!steps.length)return null;
+ const input=String(message||"").trim();
+ const match=input.match(/^(?:step\s*)?([1-5])\s+(done|complete|completed|finished|failed|stuck|blocked)(?:\b.*)?$/i)||input.match(/^(done|completed|finished|failed|stuck|blocked)\s+(?:on\s+)?(?:step\s*)?([1-5])(?:\b.*)?$/i);
+ if(!match)return null;
+ const number=Number(match[1])||Number(match[2]);
+ const outcome=(match[2]||match[1]).toLowerCase();
+ const completed=/done|complete|finished/.test(outcome);
+ const title=prior.content.match(/^Here's a (.+?) plan for (.+?):/i);
+ const kind=title?.[1]||"task";
+ const goal=title?.[2]||"your task";
+ if(completed){
+  const next=steps[number]||null;
+  return {reply:next?"Good progress — step "+number+" is marked complete.\n\nNext, step "+(number+1)+": "+next+"\n\nWhen you've tried it, tell me whether it is done or blocked.":"All "+steps.length+" steps are marked complete. Check the final result against your original goal: "+goal+".",intent:"planning-progress",confidence:0.9,planType:kind,completedStep:number};
+ }
+ const current=steps[number-1];
+ return {reply:"Step "+number+" is marked as blocked: "+current+"\n\nLet's avoid repeating the same attempt. First, identify the exact point that failed and the message or result you saw. Then split this step into a smaller check, fix that specific blocker, and retry only this step. The other plan steps stay unchanged.",intent:"planning-recovery",confidence:0.86,planType:kind,blockedStep:number};
+}
+export function runCoreEngine(message,{history=[]}={}){
  const text=String(message||"").trim();
+ const continued=continuePlan(text,history);
+ if(continued)return continued;
  if(!text)return {reply:"Send me a message and I'll help with the capabilities available in my independent core.",intent:"empty",confidence:1};
  if(/^(hi|hello|hey|hiya|good morning|good afternoon|good evening)[!. ]*$/i.test(text))
   return {reply:"Hello! I'm JARVIS. My independent core is online. I can handle basic calculations, structured task planning and core system checks without an external AI model.",intent:"greeting",confidence:1};
