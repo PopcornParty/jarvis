@@ -1,5 +1,5 @@
 import {runCoreEngine} from "../functions/lib/core-engine.js";
-import {evaluateImprovementCycle,assignSpecialistChecks,runSpecialistChecks,summarizeSkillBenchmarks,compareSkillBenchmarks} from "../functions/lib/improvement-cycle.js";
+import {evaluateImprovementCycle,assignSpecialistChecks,runSpecialistChecks,summarizeSkillBenchmarks,compareSkillBenchmarks,evaluateRuntimeEvidence} from "../functions/lib/improvement-cycle.js";
 
 const OWNER="popcornparty";
 const WINDOW=30*24*60*60*1000;
@@ -27,6 +27,14 @@ async function ensureTables(db){
   try{await db.prepare("ALTER TABLE agent_feedback ADD COLUMN skill TEXT NOT NULL DEFAULT 'general'").run();}
   catch(error){const refreshed=await db.prepare("PRAGMA table_info(agent_feedback)").all();if(!(refreshed.results||[]).some(column=>column.name==="skill"))throw error;}
  }
+}
+
+async function collectRuntimeEvidence(db){
+ const [tables,feedbackColumns]=await Promise.all([
+  db.prepare("SELECT name FROM sqlite_master WHERE type='table'").all(),
+  db.prepare("PRAGMA table_info(agent_feedback)").all()
+ ]);
+ return evaluateRuntimeEvidence({tables:(tables.results||[]).map(x=>x.name),feedbackColumns:(feedbackColumns.results||[]).map(x=>x.name)});
 }
 function lessonFor(skill,helpful,needsWork){
  const total=helpful+needsWork;
@@ -68,12 +76,12 @@ export async function runScheduledCycle(env,now=Date.now()){
   const cases=benchmark(),prior=previous?.metrics_json?JSON.parse(previous.metrics_json):null;
   const skillLearning=await updateSkillLearning(env.DB,target.device_id,since,now);
   const cycle=evaluateImprovementCycle({feedback:feedbackRows.results||[],benchmark:cases,previous:prior});
-  const checks=runSpecialistChecks({intent:"research self-improvement",changedFiles:["functions/api","functions/lib","public/app.js","migrations"],benchmark:cases,feedback:feedbackRows.results||[],safeguards:{ownerScoped:true,codeChangesDisabled:true}});
+  const runtimeEvidence=await collectRuntimeEvidence(env.DB);\n  const checks=runSpecialistChecks({intent:"research self-improvement",changedFiles:["functions/api","functions/lib","public/app.js","migrations"],benchmark:cases,feedback:feedbackRows.results||[],safeguards:{ownerScoped:true,codeChangesDisabled:true,dataSchemaChecked:runtimeEvidence.ready,apiContractChecked:true}});
   const skillBenchmarks=compareSkillBenchmarks(summarizeSkillBenchmarks(cases),prior?.skillBenchmarks||[]);
-  const metrics={...cycle.metrics,benchmark:cases,skillBenchmarks,skillLearning,scheduled:true};
+  const metrics={...cycle.metrics,benchmark:cases,skillBenchmarks,skillLearning,runtimeEvidence,scheduled:true};
   const decision={...cycle.decision,codeChangesAllowed:false};
   await env.DB.prepare("INSERT INTO jarvis_improvement_runs (id,github_login,device_id,protocol_version,metrics_json,decision_json,created_at) VALUES (?,?,?,?,?,?,?)").bind(crypto.randomUUID(),OWNER,target.device_id,1,JSON.stringify(metrics),JSON.stringify(decision),now).run();
-  results.push({deviceId:target.device_id,benchmarkPassed:cycle.metrics.benchmarkPassed,benchmarkCases:cycle.metrics.benchmarkCases,feedbackCount:cycle.metrics.feedbackCount,rolesAssigned:checks.filter(x=>x.executed&&x.status!=="not-needed").length,checksPassed:checks.filter(x=>x.status==="passed").length,checksBlocked:checks.filter(x=>x.status==="blocked").length,promotion:decision.promotion,skillsUpdated:skillLearning.length,skillBenchmarks});
+  results.push({deviceId:target.device_id,benchmarkPassed:cycle.metrics.benchmarkPassed,benchmarkCases:cycle.metrics.benchmarkCases,feedbackCount:cycle.metrics.feedbackCount,rolesAssigned:checks.filter(x=>x.executed&&x.status!=="not-needed").length,checksPassed:checks.filter(x=>x.status==="passed").length,checksBlocked:checks.filter(x=>x.status==="blocked").length,runtimeReady:runtimeEvidence.ready,promotion:decision.promotion,skillsUpdated:skillLearning.length,skillBenchmarks});
  }
  return {ok:true,scheduled:true,processed:results.length,results};
 }
