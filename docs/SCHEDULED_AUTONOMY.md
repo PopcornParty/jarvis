@@ -9,10 +9,6 @@ It deliberately does not:
 - promote or deploy code;
 - interpret feedback comments as executable instructions.
 
-The worker is configured in `autonomy/wrangler.toml` and uses the existing D1 database. It must be deployed separately from the Pages project. The repository integration currently does not expose Cloudflare deployment credentials, so source configuration alone does not mean the cron is live. Deploy from the repository root with:
-
-```sh
-npx wrangler deploy --config autonomy/wrangler.toml
-```
+The worker is configured in `autonomy/wrangler.toml` and uses the existing D1 database. It must be deployed separately from the Pages project. The repository integration currently does not expose Cloudflare deployment credentials, so source configuration alone does not mean the cron is live. A manual GitHub Actions deployment workflow is provided at `.github/workflows/deploy-autonomy.yml`. Add two repository Actions secrets named `CLOUDFLARE_API_TOKEN` (a token with permission to deploy Workers and access the bound D1 database) and `CLOUDFLARE_ACCOUNT_ID`, then run **Deploy JARVIS scheduled autonomy** from the Actions tab. Alternatively, deploy from the repository root with `npx wrangler deploy --config autonomy/wrangler.toml`.
 
 After deployment, verify the Worker in the Cloudflare dashboard and confirm a scheduled invocation creates rows in `jarvis_improvement_runs`. Until that verification, the unattended scheduler must be described as prepared, not active.
