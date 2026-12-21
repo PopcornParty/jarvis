@@ -3,7 +3,7 @@ const messages=$("#messages"),promptBox=$("#prompt"),form=$("#chatForm");
 const DEVICE_KEY="jarvis_device_id";
 let loadedFileSha=null,loadedFileRepo="",loadedFilePath="";
 let deviceId=localStorage.getItem(DEVICE_KEY);
-if(!deviceId){deviceId=crypto.randomUUID();localStorage.setItem(DEVICE_KEY,deviceId);}
+if(!/^[a-f0-9-]{16,64}$/i.test(deviceId||"")){deviceId=crypto.randomUUID();localStorage.setItem(DEVICE_KEY,deviceId);}
 let history=[],activeRequest=null,chatPreferences=[],lastAssistantReply="",recognition=null,voiceOutputEnabled=false,callActive=false,assistantSpeaking=false,restartTimer=null,voiceSendTimer=null,voiceQueue=Promise.resolve();
 async function saveChatHistory(){try{await api("/api/chat-history",{method:"POST",body:JSON.stringify({messages:history.slice(-200)})});}catch(error){console.warn("JARVIS chat history could not be saved:",error.message);}}
 async function loadChatHistory(){try{const data=await api("/api/chat-history");history=(data.messages||[]).map(item=>({role:item.role,content:item.content}));messages.replaceChildren();if(!history.length){addMessage("assistant","JARVIS online. How can I assist?","SYSTEM READY");return;}for(const item of history)addMessage(item.role,item.content);}catch(error){addMessage("assistant","I couldn't load the saved conversation. "+error.message,"HISTORY ERROR");}}
