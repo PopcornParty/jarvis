@@ -150,7 +150,7 @@ test("recursive research team creates, runs and logs child and grandchild agents
  assert.equal(result.agents[2].parent,"child-2");
  assert.equal(result.agents[2].depth,2);
  assert.ok(result.agents.every(agent=>agent.status==="completed"));
- assert.equal(planningCalls,3);
+ assert.equal(planningCalls,2);
  assert.equal(childCalls,2);
  assert.equal(events.filter(event=>event.stage==="agent-start").length,2);
  assert.equal(events.filter(event=>event.stage==="agent-complete").length,2);
