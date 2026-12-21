@@ -17,7 +17,7 @@ test("parsePlan caps team size and normalises unknown roles",()=>{
  const tasks=Array.from({length:12},(_,i)=>({id:"w"+i,role:"made-up-role",task:"Do independent work "+i}));
  const plan=parsePlan(JSON.stringify({tasks}));
  assert.equal(plan.tasks.length,8);
- assert.equal(plan.tasks[0].role,"domain-expert");
+ assert.equal(plan.tasks[0].role,"architect");
 });
 test("simple chat stays on the direct path",()=>{
  assert.equal(shouldOrchestrate([{role:"user",content:"Hi, how are you?"}]),false);
