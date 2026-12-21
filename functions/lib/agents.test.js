@@ -17,7 +17,7 @@ test("parsePlan caps team size and normalises unknown roles",()=>{
  const tasks=Array.from({length:12},(_,i)=>({id:"w"+i,role:"made-up-role",task:"Do independent work "+i}));
  const plan=parsePlan(JSON.stringify({tasks}));
  assert.equal(plan.tasks.length,8);
- assert.equal(plan.tasks[0].role,"architect");
+ assert.equal(plan.tasks[0].role,"domain-expert");
 });
 test("simple chat stays on the direct path",()=>{
  assert.equal(shouldOrchestrate([{role:"user",content:"Hi, how are you?"}]),false);
@@ -58,7 +58,7 @@ test("disabled optional roles are excluded while quality safeguards remain enabl
  const roles=normaliseEnabledRoles(["architect"]);
  assert.deepEqual(roles,["architect","critic","security-reviewer","test-engineer"]);
  const plan=parsePlan(JSON.stringify({tasks:[{role:"devops-engineer",task:"Review deploy"},{role:"architect",task:"Design"}]}),roles);
- assert.equal(plan.tasks[0].role,"domain-expert");
+ assert.equal(plan.tasks[0].role,"architect");
  assert.equal(plan.tasks[1].role,"architect");
 });
 test("multi-agent run reports real worker progress and run statistics",async()=>{
