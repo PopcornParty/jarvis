@@ -6,6 +6,15 @@ import { getSession } from "../lib/security.js";
 import { runMultiAgent, shouldOrchestrate } from "../lib/agents.js";
 import { runCoreEngine } from "../lib/core-engine.js";
 const MAX_MESSAGES=40,MAX_CONTENT_LENGTH=30000,DEFAULT_MODEL="@cf/zai-org/glm-4.7-flash";
+function coreFallback(core,{providerAttempted=false,error=null}={}){
+ if(core.intent!=="unsupported")return core.reply;
+ if(!providerAttempted)return core.reply;
+ const message=String(error?.message||error||"");
+ if(/CLOUDFLARE_AI_QUOTA_EXHAUSTED|AI_QUOTA_EXHAUSTED|4006|daily free allocation|neurons/i.test(message)){
+  return "My independent core is running, but this request needs language-model reasoning. I attempted Cloudflare Workers AI, but its available allocation is exhausted. I stopped further model calls; no AI fallback was available. I can still calculate expressions and create basic task plans.";
+ }
+ return "My independent core is running, but this request needs language-model reasoning. I attempted the configured Cloudflare Workers AI provider, but it did not return a usable answer. I can still calculate expressions and create basic task plans; broader reasoning, research and code generation need a working model provider.";
+}
 function extractReply(result){
  const candidates=[
   result?.response,
@@ -74,27 +83,28 @@ export async function onRequestPost({request,env}) {
    catch(error){
     console.error("[JARVIS multi-agent provider unavailable]",error?.message||error);
     const core=runCoreEngine(messages.filter(item=>item.role==="user").at(-1)?.content||"");
-    return Response.json({reply:core.reply,assistant:"JARVIS",version:"1.0.0",mode:"independent-core-fallback",core:{intent:core.intent,confidence:core.confidence},provider:"none"},{status:200,headers});
+    return Response.json({reply:coreFallback(core,{providerAttempted:true,error}),assistant:"JARVIS",version:"1.0.0",mode:"independent-core-fallback",core:{intent:core.intent,confidence:core.confidence},provider:"cloudflare-workers-ai",providerStatus:"unavailable"},{status:200,headers});
    }
    if(typeof coordinated?.reply!=="string"||!coordinated.reply.trim()){
     console.warn("[JARVIS multi-agent returned no usable reply; using independent core fallback]");
     const core=runCoreEngine(messages.filter(item=>item.role==="user").at(-1)?.content||"");
-    return Response.json({reply:core.reply,assistant:"JARVIS",version:"1.0.0",mode:"independent-core-fallback",core:{intent:core.intent,confidence:core.confidence},provider:"none"},{status:200,headers});
+    return Response.json({reply:coreFallback(core,{providerAttempted:true,error:new Error("Multi-agent orchestration returned no usable reply.")}),assistant:"JARVIS",version:"1.0.0",mode:"independent-core-fallback",core:{intent:core.intent,confidence:core.confidence},provider:"cloudflare-workers-ai",providerStatus:"unavailable"},{status:200,headers});
    }
    return Response.json({reply:coordinated.reply,assistant:"JARVIS",version:"0.9.0",mode:coordinated.mode,plan:coordinated.plan||null,workers:coordinated.workers||[],stats:coordinated.stats||null,quality:coordinated.quality||null},{status:200,headers});
   }
-  let result,reply="";
+  let result,reply="",lastModelError=null;
   for(let attempt=0;attempt<2;attempt++){
    try{
     result=await env.AI.run(env.JARVIS_MASTER_MODEL||env.JARVIS_MODEL||DEFAULT_MODEL,{messages:[{role:"system",content:system.join("\n\n")},...messages],max_tokens:700,temperature:attempt?0.35:0.25,stream:false});
     if(result instanceof ReadableStream)return new Response(result,{status:200,headers:{...headers,"Content-Type":"text/event-stream","X-Accel-Buffering":"no"}});
     reply=extractReply(result);
     if(reply.trim())break;
-   }catch(error){console.error("[JARVIS AI attempt]",attempt+1,error?.message||error)}
+   }catch(error){lastModelError=error;console.error("[JARVIS AI attempt]",attempt+1,error?.message||error)}
   }
   if(!reply.trim()){
    const core=runCoreEngine(messages.filter(item=>item.role==="user").at(-1)?.content||"");
-   return Response.json({reply:core.reply,assistant:"JARVIS",version:"1.0.0",mode:"independent-core-fallback",core:{intent:core.intent,confidence:core.confidence},provider:"none"},{status:200,headers});
+   const quota=/CLOUDFLARE_AI_QUOTA_EXHAUSTED|AI_QUOTA_EXHAUSTED|4006|daily free allocation|neurons/i.test(String(lastModelError?.message||lastModelError||""));
+   return Response.json({reply:coreFallback(core,{providerAttempted:true,error:lastModelError}),assistant:"JARVIS",version:"1.0.0",mode:"independent-core-fallback",core:{intent:core.intent,confidence:core.confidence},provider:"cloudflare-workers-ai",providerStatus:quota?"quota-exhausted":"unavailable"},{status:200,headers});
   }
   return Response.json({reply,assistant:"JARVIS",version:"0.9.0"},{status:200,headers});
  }catch(error){console.error("[JARVIS chat]",error?.message||error);return Response.json({error:"JARVIS could not complete the request. Please try again."},{status:502,headers})}
