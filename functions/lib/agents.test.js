@@ -65,11 +65,12 @@ test("multi-agent run reports real worker progress and run statistics",async()=>
  const events=[];
  const env={AI:{async run(model,payload){
   const system=payload.messages[0]?.content||"";
-  if(system.includes("principal intelligence and chief architect"))return {response:JSON.stringify({goal:"Answer request",strategy:"Use one specialist",tasks:[{id:"arch",role:"architect",task:"Identify the architecture"}]})};
-  if(system.includes("specialist in JARVIS's private reasoning team"))return {response:"The architecture should preserve the existing API contract."};
+  if(system.includes("principal intelligence. Identify the actual goal"))return {response:JSON.stringify({goal:"Answer request",strategy:"Use one specialist",tasks:[{id:"arch",role:"architect",task:"Identify the architecture"}]})};
+  if(system.includes("task-specific JARVIS specialist agent"))return {response:"The architecture should preserve the existing API contract."};
   if(system.includes("Independently score this specialist result"))return {response:JSON.stringify({score:9,issues:[]})};
   if(system.includes("principal intelligence and final decision-maker"))return {response:"Preserve the existing API contract and add regression coverage."};
-  if(system.includes("independent final release auditor"))return {response:JSON.stringify({score:9,issues:[]})};
+  if(system.includes("Independently audit the final answer"))return {response:JSON.stringify({score:9,issues:[]})};
+  if(system.includes("delegation supervisor"))return {response:JSON.stringify({tasks:[]})};
   throw Error("Unexpected model stage: "+system.slice(0,80));
  }}};
  const result=await runMultiAgent(env,[{role:"system",content:"Use rigorous reasoning."},{role:"user",content:"Please design a substantial change while preserving the existing API and tests."}],[],{enabledRoles:["architect"],onProgress:event=>events.push(event)});
@@ -78,7 +79,7 @@ test("multi-agent run reports real worker progress and run statistics",async()=>
  assert.equal(result.stats.failed,0);
  assert.equal(result.workers[0].status,"completed");
  assert.ok(events.some(event=>event.stage==="planning"));
- assert.ok(events.some(event=>event.stage==="workers"&&event.workers?.some(worker=>worker.status==="running")));
+ assert.ok(events.some(event=>event.stage==="agent-start"&&event.agents?.some(agent=>agent.status==="running")));
  assert.ok(events.some(event=>event.stage==="evaluation"));
  assert.equal(events.at(-1).stage,"complete");
 });
