@@ -144,7 +144,7 @@ test("recursive research team creates, runs and logs child and grandchild agents
    throw Error("Unexpected agent stage: "+system.slice(0,80));
   }
  });
- assert.equal(result.agents.length,3);
+ assert.equal(result.agents.length,3,JSON.stringify({agents:result.agents,reports:result.reports,planningCalls,childCalls,events}));
  assert.equal(result.reports.length,2);
  assert.equal(result.agents[1].parent,"parent-1");
  assert.equal(result.agents[2].parent,"child-2");
