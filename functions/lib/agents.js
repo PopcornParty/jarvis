@@ -1,3 +1,4 @@
+import {loadOrTeachSpecialist,recordSpecialistOutcome,formatSpecialistContext} from "./specialists.js";
 const DEFAULT_MODEL="@cf/zai-org/glm-4.7-flash";
 const MAX_WORKERS=12,MAX_TEXT=9000,WORKER_TIMEOUT=45000;
 const ROLES=["architect","domain-expert","implementation-specialist","research-analyst","critic","security-reviewer","test-engineer","user-advocate","fact-checker","performance-engineer","accessibility-reviewer","data-engineer","api-integrator","documentation-writer","devops-engineer"];
@@ -53,6 +54,11 @@ export async function runMultiAgent(env,messages,lessons=[],options={}){
  const raw=await ask(env,master,[{role:"system",content:"You are JARVIS's principal intelligence. Identify the actual goal, constraints and measurable outcomes. Create 4-8 distinct narrow specialists for substantial tasks, and up to 12 only when work splits into genuinely independent expert assignments. Each specialist must be narrower than the principal and have a measurable deliverable. Avoid duplicate work. Select roles only from: "+roleList+". Do not duplicate work. Return ONLY JSON {\"goal\":\"...\",\"strategy\":\"...\",\"tasks\":[{\"id\":\"...\",\"role\":\"enabled role\",\"task\":\"...\",\"success\":\"...\"}]}."},{role:"user",content:context+"\nOwner preferences:\n"+prefs.join("\n")}],1200,0.1);
  const plan=parsePlan(raw,enabledRoles);
  if(!plan){const direct=await ask(env,master,[{role:"system",content:"You are JARVIS. Answer accurately and never claim unperformed actions."},...conv],1300);await emit("complete","No valid delegation plan was needed; principal answered directly.");return {reply:direct,mode:"master-direct",workers:[],stats:{planned:0,completed:0,failed:0,duration_ms:Date.now()-startedAt},quality:{status:"planning-fallback"}};}
+ const specialistTraining=new Map();
+ await Promise.all([...new Set(plan.tasks.map(t=>t.role))].map(async role=>{
+  const training=await loadOrTeachSpecialist({env,role,baseGuidance:roleGuidance[role]||("Act as a specialist in "+role+"."),sharedKnowledge:sharedSystem,owner:options.githubLogin||"",deviceId:options.deviceId||"",ask:(e,m,msg,t)=>ask(e,m,msg,t,0.1),model:master});
+  specialistTraining.set(role,training);
+ }));
  const seen=new Set();
  for(const t of plan.tasks){if(agents.length>=MAX_AGENTS)break;if(seen.has(t.id))t.id="agent-"+(agents.length+1);seen.add(t.id);agents.push({id:t.id,role:t.role,parent:null,depth:0,status:"queued",task:t.task});}
  const results=[];
@@ -65,7 +71,7 @@ export async function runMultiAgent(env,messages,lessons=[],options={}){
    const a=agents.find(x=>x.id===item.id);if(!a)continue;
    a.status="running";await emit("agent-start",a.role+" started"+(a.parent?" (delegated by "+a.parent+")":"")+".");
    try{
-    const prompt=["You are a task-specific JARVIS specialist agent. You are a real model invocation assigned one bounded task.",sharedSystem,item.guidance||roleGuidance[item.role]||("Act as a specialist in "+item.role+"."),"Complete only your assignment. Be rigorous and honest. Do not claim browsing, testing, execution or file changes unless actually performed. Identify evidence, assumptions and unresolved risks.",prefs.length?"Relevant owner preference context:\n"+prefs.join("\n"):""].join("\n\n");
+    const prompt=["You are a task-specific JARVIS specialist agent. You are a real model invocation assigned one bounded task.",sharedSystem,formatSpecialistContext(specialistTraining.get(item.role)),item.guidance||roleGuidance[item.role]||("Act as a specialist in "+item.role+"."),"Complete only your assignment. Be rigorous and honest. Do not claim browsing, testing, execution or file changes unless actually performed. Identify evidence, assumptions and unresolved risks.",prefs.length?"Relevant owner preference context:\n"+prefs.join("\n"):""].join("\n\n");
     const output=await timed(ask(env,modelFor(env,item.role),[{role:"system",content:prompt},{role:"user",content:"Overall goal:\n"+plan.goal+"\nYour assignment:\n"+item.task+"\nSuccess criteria:\n"+item.success+"\nParent agent findings:\n"+(item.parent_result||"No parent result supplied.")+"\nContext:\n"+context}],1200));
     a.status="completed";completed++;results.push({...item,output});await emit("agent-complete",a.role+" completed its assigned task.");
    }catch(e){a.status="failed";failed++;results.push({...item,output:"",error:clip(e?.message||e,220)});await emit("agent-failed",a.role+" failed: "+clip(e?.message||e,160));}
@@ -78,6 +84,10 @@ export async function runMultiAgent(env,messages,lessons=[],options={}){
  const scored=await Promise.all(results.map(async item=>{
   if(!item.output)return {...item,score:0,issues:["Agent failed or timed out."]};
   try{return await evaluate(env,item,plan.goal);}catch(e){return {...item,score:null,issues:["Independent evaluation unavailable: "+clip(e?.message,140)]};}
+ }));
+ await Promise.all(scored.map(async item=>{
+  if(!item.output||item.score===null||item.score===undefined)return;
+  await recordSpecialistOutcome({env,role:item.role,baseGuidance:roleGuidance[item.role]||("Act as a specialist in "+item.role),assignment:item.task,output:item.output,score:item.score,issues:item.issues||[],owner:options.githubLogin||"",deviceId:options.deviceId||"",ask:(e,m,msg,t)=>ask(e,m,msg,t,0.1),model:master});
  }));
  const reports=scored.map(x=>"AGENT "+x.id+" | ROLE "+x.role+" | PARENT "+(x.parent||"principal")+" | DEPTH "+(x.depth||0)+" | SCORE "+(x.score===null?"unavailable":x.score+"/10")+"\n"+(x.output||x.error||"No result")+"\nReview flags: "+(x.issues||[]).join("; ")).join("\n\n---\n\n");
  const principalAnalysis=await principalAnalysisPromise;
