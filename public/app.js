@@ -205,8 +205,10 @@ async function runAutoImprovement(){
    autoCycle++;$("#autoStatus").textContent="Cycle "+autoCycle+": discovering the next worthwhile improvement…";
    logAuto("Cycle "+autoCycle+" · Inspecting repository","Reading the current repository tree and selecting safe source files.");
    logAuto("Research phase started","The server is beginning external documentation search and parallel specialist analysis. Individual model-call progress is not exposed by the current API.");
+   let progressTimer=null,progressBusy=false,seenProgress=0;const progressId=crypto.randomUUID();
+   progressTimer=setInterval(async()=>{if(progressBusy)return;progressBusy=true;try{const snapshot=await api("/api/agent-progress?id="+encodeURIComponent(progressId));const p=snapshot.progress;if(p){for(const event of (p.events||[])){if(event.sequence>seenProgress){seenProgress=event.sequence;logAuto(event.stage,event.message);}}}}catch{}finally{progressBusy=false}},900);
    try{
-    const result=await api("/api/github/self-improve",{method:"POST",body:JSON.stringify({repo:"PopcornParty/jarvis",autonomous:true})});
+    const result=await api("/api/github/self-improve",{method:"POST",body:JSON.stringify({repo:"PopcornParty/jarvis",autonomous:true,progressId})});
     autoStats.cycles++;
     if(result.pull_request)autoStats.prs++;
     if(result.files?.some(path=>path==="functions/lib/agents.js"||path==="functions/lib/knowledge.js"||path==="public/agents.js"))autoStats.agent++;
