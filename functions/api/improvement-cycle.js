@@ -1,6 +1,6 @@
 import {getSession,json} from "../lib/security.js";
 import {runCoreEngine} from "../lib/core-engine.js";
-import {evaluateImprovementCycle,IMPROVEMENT_ROLES,assignSpecialistChecks} from "../lib/improvement-cycle.js";
+import {evaluateImprovementCycle,IMPROVEMENT_ROLES,assignSpecialistChecks,summarizeSkillBenchmarks,compareSkillBenchmarks} from "../lib/improvement-cycle.js";
 
 const response=(data,status=200)=>json(data,status);
 const OWNER="popcornparty";
@@ -62,7 +62,7 @@ export async function onRequestPost({request,env}){
   const cycle=evaluateImprovementCycle({feedback:feedbackRows.results||[],benchmark,previous:previousMetrics});
   const checks=assignSpecialistChecks({intent:"research self-improvement",changedFiles:["functions/api","functions/lib","public/app.js","migrations"]});
   const id=crypto.randomUUID(),now=Date.now();
-  const metrics={...cycle.metrics,benchmark};
+  const skillBenchmarks=compareSkillBenchmarks(summarizeSkillBenchmarks(benchmark),previousMetrics?.skillBenchmarks||[]);\n  const metrics={...cycle.metrics,benchmark,skillBenchmarks};
   const decision={...cycle.decision,codeChangesAllowed:false};
   await env.DB.prepare("INSERT INTO jarvis_improvement_runs (id,github_login,device_id,protocol_version,metrics_json,decision_json,created_at) VALUES (?,?,?,?,?,?,?)").bind(id,auth.session.github_login,auth.deviceId,1,JSON.stringify(metrics),JSON.stringify(decision),now).run();
   const learned=await env.DB.prepare("SELECT skill,helpful_count,needs_work_count,lesson,updated_at FROM jarvis_skill_learning WHERE github_login=? AND device_id=? ORDER BY skill").bind(auth.session.github_login,auth.deviceId).all();
