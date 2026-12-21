@@ -90,7 +90,7 @@ function continuePlan(message,history=[]){
  const match=input.match(/^(?:step\s*)?([1-5])\s+(done|complete|completed|finished|failed|stuck|blocked)(?:\b.*)?$/i)||input.match(/^(done|completed|finished|failed|stuck|blocked)\s+(?:on\s+)?(?:step\s*)?([1-5])(?:\b.*)?$/i);
  if(!match)return null;
  const number=Number(match[1])||Number(match[2]);
- const outcome=(match[2]||match[1]).toLowerCase();
+ const outcome=(/^(done|completed|finished|failed|stuck|blocked)$/i.test(match[1])?match[1]:match[2]).toLowerCase();
  const completed=/done|complete|finished/.test(outcome);
  const title=prior.content.match(/^Here's a (.+?) plan for (.+?):/i);
  const kind=title?.[1]||"task";
