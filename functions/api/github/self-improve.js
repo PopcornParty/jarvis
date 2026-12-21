@@ -8,6 +8,10 @@ function allowedPath(path){
  return /^public\/(?:agents\.js|styles\.css)$/.test(path)||
   /^functions\/lib\/(?:agents|knowledge|principal|specialists|identity|skills)(?:\.test)?\.js$/.test(path);
 }
+export function isQuotaError(error){
+ const message=String(error?.message||error||"");
+ return error?.code==="AI_QUOTA_EXHAUSTED"||/CLOUDFLARE_AI_QUOTA_EXHAUSTED|4006|daily free allocation|used up your daily free allocation|neurons/i.test(message);
+}
 function parseChanges(raw){
  if(typeof raw!=="string")return null;
  const cleaned=raw.replace(/^\u0060\u0060\u0060(?:json)?\s*/i,"").replace(/\s*\u0060\u0060\u0060$/,"");
@@ -35,7 +39,7 @@ async function model(env,messages,max_tokens){
  try{result=await env.AI.run(env.JARVIS_CODER_MODEL||env.JARVIS_MASTER_MODEL||env.JARVIS_MODEL||"@cf/zai-org/glm-4.7-flash",{messages,max_tokens,temperature:0.1,stream:false});}
  catch(error){
   const message=String(error?.message||error);
-  if(/4006|daily free allocation|used up your daily free allocation|neurons/i.test(message)){
+  if(isQuotaError(error)){
    const quotaError=Error("CLOUDFLARE_AI_QUOTA_EXHAUSTED: Workers AI daily free allocation is exhausted. JARVIS cannot generate or review code until the allocation resets or a separately available inference provider is configured.");
    quotaError.code="AI_QUOTA_EXHAUSTED";throw quotaError;
   }
@@ -97,6 +101,7 @@ async function discoverAutonomousGoal(env,token,repo,tree,candidates,onProgress=
    await onProgress("agent-complete",spec.role+" completed.",{agent_id:agentId,role:spec.role,model:spec.model});
    return {role:spec.role,model:spec.model,status:"completed",report:result};
   }catch(error){
+   if(isQuotaError(error))throw error;
    await onProgress("agent-failed",spec.role+" failed: "+String(error?.message||error).slice(0,180),{agent_id:agentId,role:spec.role,model:spec.model});
    return {role:spec.role,model:spec.model,status:"failed",report:String(error?.message||error).slice(0,220)};
   }
@@ -230,8 +235,12 @@ export async function onRequestPost({request,env}){
     console.error("[JARVIS orphan branch cleanup]",cleanupError?.message||cleanupError);
    }
   }
-  await emitProgress("failed",error?.message||"Autonomous improvement failed.",{status:"failed"});
-  console.error("[JARVIS self-improve]",error?.message||error);
-  return json({error:error.message||"Self-improvement failed. No changes were merged or deployed."},502);
+  const quotaBlocked=isQuotaError(error);
+  const message=quotaBlocked
+   ?"CLOUDFLARE_AI_QUOTA_EXHAUSTED: Workers AI daily allocation is exhausted. JARVIS stopped the model workflow without trying other models on the same allocation. No code changes or pull request were created. Retry after the daily reset or configure a separately available inference provider."
+   :error?.message||"Self-improvement failed. No changes were merged or deployed.";
+  await emitProgress(quotaBlocked?"provider-quota":"failed",message,{status:quotaBlocked?"paused":"failed",retryable:quotaBlocked});
+  console.error("[JARVIS self-improve]",message);
+  return json({error:message,code:quotaBlocked?"AI_QUOTA_EXHAUSTED":undefined,retryable:quotaBlocked},quotaBlocked?503:502);
  }
 }
