@@ -25,16 +25,28 @@ async function searchWeb(query){
  while((m=re.exec(html))&&results.length<8){try{let u=m[1].replace(/&amp;/g,"&");const parsed=new URL(u,"https://duckduckgo.com"),target=parsed.searchParams.get("uddg");if(target)u=decodeURIComponent(target);const safe=new URL(u);if(!["https:","http:"].includes(safe.protocol))continue;const tail=html.slice(re.lastIndex,re.lastIndex+1500),sn=tail.match(/class=["'][^"']*result__snippet[^"']*["'][^>]*>([\s\S]*?)<\//i);results.push({title:decode(m[2]).slice(0,180),url:safe.href,snippet:decode(sn?.[1]||"").slice(0,420)});}catch{}}
  return results;
 }
+async function githubRequest(url,headers,timeout=10000){
+ let lastError;
+ for(let attempt=0;attempt<3;attempt++){
+  try{
+   const response=await fetch(url,{headers,signal:AbortSignal.timeout(timeout)});
+   if(response.ok)return response;
+   const detail=(await response.text()).replace(/\\s+/g," ").slice(0,180);
+   if(![429,500,502,503,504].includes(response.status))throw Error("GitHub API returned HTTP "+response.status+(detail?": "+detail:""));
+   lastError=Error("GitHub API temporarily unavailable (HTTP "+response.status+")");
+  }catch(error){lastError=error;if(attempt===2)break;}
+  if(attempt<2)await new Promise(resolve=>setTimeout(resolve,400*(attempt+1)));
+ }
+ throw Error("GitHub API request failed after 3 attempts: "+(lastError?.message||"unknown network error"));
+}
 async function readRepoContext(token){
  const headers={Authorization:"Bearer "+token,Accept:"application/vnd.github+json","X-GitHub-Api-Version":"2022-11-28","User-Agent":"JARVIS"};
- const meta=await fetch("https://api.github.com/repos/PopcornParty/jarvis", {headers,signal:AbortSignal.timeout(9000)});
- if(!meta.ok)throw Error("Could not inspect the JARVIS repository");
- const info=await meta.json(),tree=await fetch("https://api.github.com/repos/PopcornParty/jarvis/git/trees/"+encodeURIComponent(info.default_branch)+"?recursive=1",{headers,signal:AbortSignal.timeout(12000)});
- if(!tree.ok)throw Error("Could not read the JARVIS source tree");
+ const meta=await githubRequest("https://api.github.com/repos/PopcornParty/jarvis",headers,9000);
+ const info=await meta.json(),tree=await githubRequest("https://api.github.com/repos/PopcornParty/jarvis/git/trees/"+encodeURIComponent(info.default_branch)+"?recursive=1",headers,12000);
  const data=await tree.json();if(data.truncated)throw Error("Repository tree was truncated; source audit stopped safely");
  const wanted=["functions/api/chat.js","functions/lib/agents.js","functions/lib/knowledge.js","functions/lib/principal.js","functions/api/specialist-training.js","public/agents.js","public/app.js"];
  const paths=wanted.filter(p=>(data.tree||[]).some(x=>x.path===p&&x.type==="blob"));
- const files=await Promise.all(paths.map(async path=>{try{const r=await fetch("https://api.github.com/repos/PopcornParty/jarvis/contents/"+path+"?ref="+encodeURIComponent(info.default_branch),{headers,signal:AbortSignal.timeout(9000)});if(!r.ok)return null;const f=await r.json();if(f.encoding!=="base64"||!f.content)return null;const binary=atob(f.content.replace(/\s/g,""));const bytes=Uint8Array.from(binary,c=>c.charCodeAt(0));return {path,content:new TextDecoder().decode(bytes).slice(0,11000)};}catch{return null;}}));
+ const files=await Promise.all(paths.map(async path=>{try{const r=await githubRequest("https://api.github.com/repos/PopcornParty/jarvis/contents/"+path+"?ref="+encodeURIComponent(info.default_branch),headers,9000);const f=await r.json();if(f.encoding!=="base64"||!f.content)return null;const binary=atob(f.content.replace(/\s/g,""));const bytes=Uint8Array.from(binary,c=>c.charCodeAt(0));return {path,content:new TextDecoder().decode(bytes).slice(0,11000)};}catch{return null;}}));
  return {branch:info.default_branch,files:files.filter(Boolean)};
 }
 async function owner(request,env){
