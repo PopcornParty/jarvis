@@ -150,6 +150,8 @@
     const detail=["Strengths: "+run.strengths.join(" · "),"Weaknesses: "+run.weaknesses.join(" · "),"Bugs/risks: "+run.bugs.join(" · "),"Improvements: "+run.improvements.join(" · ")].filter(x=>!x.endsWith(": ")).join("\n");
     addLogCard(logs,(run.status||"RUN").toUpperCase()+" · "+new Date(run.created_at).toLocaleString(),run.summary+"\n"+detail,"Agents trained "+run.agents_trained+" · failed "+run.agents_failed+" · web results "+run.sources_found+" · quality "+(run.quality_score??"n/a")+"/10 · master prompt v"+(run.prompt_version??"unchanged"));
     for(const agent of (run.agents||[]))addLogCard(logs,agent.role+" · "+agent.status,"Model: "+agent.model+"\n"+(agent.findings||[]).join(" · ")+(agent.error||""),"Score "+(agent.score??"n/a")+"/10");
+    for(const bench of (run.models?.benchmarks||[]))addLogCard(logs,"MODEL BENCHMARK · "+bench.model,"Strengths: "+(bench.strengths||[]).join(" · ")+"\\nWeaknesses: "+(bench.weaknesses||[]).join(" · "),"Same evaluation task · independent judge score "+(bench.score??"unavailable")+"/10");
+    for(const source of (run.sources||[])){try{const url=new URL(source.url);if(!["https:","http:"].includes(url.protocol))continue;const card=document.createElement("article");card.className="result-card";const a=document.createElement("a");a.href=url.href;a.target="_blank";a.rel="noopener noreferrer";a.textContent=source.title||url.hostname;const p=document.createElement("p");p.textContent=source.snippet||"Research result";card.append(a,p);logs.append(card);}catch{}}
    }
    if(!(data.runs||[]).length)logs.textContent="No training runs recorded yet.";
   }catch(error){selfTrainStatus.textContent="Could not load self-training history: "+error.message;}
