@@ -106,6 +106,7 @@ test("self-improvement deletes its temporary branch when a later GitHub step fai
  const calls=[];globalThis.fetch=async(url,options={})=>{
   const u=new URL(url),method=options.method||"GET";calls.push({path:u.pathname,method});
   if(u.pathname==="/repos/PopcornParty/jarvis"&&method==="GET")return Response.json({default_branch:"main"});
+  if(u.pathname==="/repos/PopcornParty/jarvis/pulls"&&method==="GET")return Response.json([]);
   if(u.pathname==="/repos/PopcornParty/jarvis/git/ref/heads/main")return Response.json({object:{sha:"base-sha"}});
   if(u.pathname==="/repos/PopcornParty/jarvis/git/trees/base-sha")return Response.json({sha:"tree-sha",truncated:false,tree:[{type:"blob",path:"functions/lib/agents.js",size:500}]});
   if(u.pathname==="/repos/PopcornParty/jarvis/contents/functions/lib/agents.js")return Response.json({type:"file",sha:"file-sha",content:btoa("export const original = true;")});
