@@ -91,6 +91,17 @@ export async function onRequestPost({request,env}){
   const commit=await gh(session.access_token,`/repos/${repo}/git/commits`,"POST",{message:"JARVIS: "+changes.summary,tree:commitTree.sha,parents:[ref.object.sha]});
   await gh(session.access_token,`/repos/${repo}/git/refs/heads/${encodeURIComponent(branch)}`,"PATCH",{sha:commit.sha});
   const pr=await gh(session.access_token,`/repos/${repo}/pulls`,"POST",{title:"JARVIS self-improvement: "+changes.summary,head:branch,base,body:"## JARVIS self-improvement proposal\n\n"+changes.summary+"\n\nFiles changed: "+changes.changes.map(x=>"`"+x.path+"`").join(", ")+"\n\nThis is a draft proposal. GitHub Actions CI will run automatically. Review the diff and test results before merging. JARVIS never merges or deploys this change." ,draft:true});
+  branchCreated=null;
   return json({ok:true,summary:changes.summary,files:changes.changes.map(x=>x.path),branch,pull_request:pr.html_url,number:pr.number,checks:"GitHub Actions will test this draft PR."});
- }catch(error){console.error("[JARVIS self-improve]",error?.message||error);return json({error:error.message||"Self-improvement failed. No changes were merged or deployed."},502)}
+ }catch(error){
+  if(branchCreated){
+   try{
+    await gh(session.access_token,`/repos/${repo}/git/refs/heads/${encodeURIComponent(branchCreated)}`,"DELETE");
+   }catch(cleanupError){
+    console.error("[JARVIS orphan branch cleanup]",cleanupError?.message||cleanupError);
+   }
+  }
+  console.error("[JARVIS self-improve]",error?.message||error);
+  return json({error:error.message||"Self-improvement failed. No changes were merged or deployed."},502);
+ }
 }
