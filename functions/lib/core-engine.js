@@ -42,7 +42,7 @@ function makePlan(goal){
  ];
 }
 function evaluateNaturalCalculation(text){
- const value=String(text||"").trim().replace(/,/g,"");
+ const value=String(text||"").trim();
  let match=value.match(/^(?:what is|calculate|work out)?\s*(?:add|sum)\s+(-?\d+(?:\.\d+)?)\s+(?:and|to)\s+(-?\d+(?:\.\d+)?)\??$/i);
  if(match)return {expression:match[1]+" + "+match[2],result:Number(match[1])+Number(match[2]),kind:"calculation"};
  match=value.match(/^(?:what is|calculate|work out)?\s*subtract\s+(-?\d+(?:\.\d+)?)\s+from\s+(-?\d+(?:\.\d+)?)\??$/i);
@@ -51,8 +51,8 @@ function evaluateNaturalCalculation(text){
  if(match)return {expression:match[1]+" × "+match[2],result:Number(match[1])*Number(match[2]),kind:"calculation"};
  match=value.match(/^(?:what is|calculate|work out)?\s*divide\s+(-?\d+(?:\.\d+)?)\s+by\s+(-?\d+(?:\.\d+)?)\??$/i);
  if(match){if(Number(match[2])===0)throw Error("Division by zero is undefined.");return {expression:match[1]+" ÷ "+match[2],result:Number(match[1])/Number(match[2]),kind:"calculation"};}
- match=value.match(/^(?:what is the )?(?:average|mean) of\s+([\d.\s-]+)\??$/i);
- if(match){const values=match[1].trim().split(/\s+/).filter(Boolean).map(Number);if(values.length<2||values.some(n=>!Number.isFinite(n)))throw Error("Provide at least two valid numbers separated by spaces.");return {expression:"Average of "+values.join(", "),result:values.reduce((a,b)=>a+b,0)/values.length,kind:"average"};}
+ match=value.match(/^(?:what is the )?(?:average|mean) of\s+([\d.,\s-]+)\??$/i);
+ if(match){const values=match[1].trim().split(/[\s,;]+).filter(Boolean).map(Number);if(values.length<2||values.some(n=>!Number.isFinite(n)))throw Error("Provide at least two valid numbers separated by spaces.");return {expression:"Average of "+values.join(", "),result:values.reduce((a,b)=>a+b,0)/values.length,kind:"average"};}
  match=value.match(/^(?:what is the )?median of\s+([\d.\s-]+)\??$/i);
  if(match){const values=match[1].trim().split(/\s+/).filter(Boolean).map(Number);if(values.length<2||values.some(n=>!Number.isFinite(n)))throw Error("Provide at least two valid numbers separated by spaces.");values.sort((a,b)=>a-b);const mid=Math.floor(values.length/2);return {expression:"Median of "+values.join(", "),result:values.length%2?values[mid]:(values[mid-1]+values[mid])/2,kind:"median"};}
  match=value.match(/(?:what is|calculate|work out)?\s*(-?\d+(?:\.\d+)?)\s*%\s*(?:of)\s*(-?\d+(?:\.\d+)?)/i);
