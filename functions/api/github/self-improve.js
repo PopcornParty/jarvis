@@ -31,7 +31,16 @@ async function gh(token,path,method="GET",body){
  return d;
 }
 async function model(env,messages,max_tokens){
- const result=await env.AI.run(env.JARVIS_CODER_MODEL||env.JARVIS_MASTER_MODEL||env.JARVIS_MODEL||"@cf/zai-org/glm-4.7-flash",{messages,max_tokens,temperature:0.1,stream:false});
+ let result;
+ try{result=await env.AI.run(env.JARVIS_CODER_MODEL||env.JARVIS_MASTER_MODEL||env.JARVIS_MODEL||"@cf/zai-org/glm-4.7-flash",{messages,max_tokens,temperature:0.1,stream:false});}
+ catch(error){
+  const message=String(error?.message||error);
+  if(/4006|daily free allocation|used up your daily free allocation|neurons/i.test(message)){
+   const quotaError=Error("CLOUDFLARE_AI_QUOTA_EXHAUSTED: Workers AI daily free allocation is exhausted. JARVIS cannot generate or review code until the allocation resets or a separately available inference provider is configured.");
+   quotaError.code="AI_QUOTA_EXHAUSTED";throw quotaError;
+  }
+  throw error;
+ }
  const text=result?.response||result?.choices?.[0]?.message?.content||"";
  if(typeof text!=="string"||!text.trim())throw Error("The code model returned no usable result.");
  return text.trim();
