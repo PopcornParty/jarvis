@@ -88,10 +88,10 @@ export async function runMultiAgent(env,messages,lessons=[],options={}){
   if(!item.output)return {...item,score:0,issues:["Agent failed or timed out."]};
   try{return await evaluate(env,item,plan.goal);}catch(e){return {...item,score:null,issues:["Independent evaluation unavailable: "+clip(e?.message,140)]};}
  }));
- if(!options.voiceMode)await Promise.all(scored.map(async item=>{
-  if(!item.output||item.score===null||item.score===undefined)return;
+ if(!options.voiceMode)for(const item of scored){
+  if(!item.output||item.score===null||item.score===undefined)continue;
   await recordSpecialistOutcome({env,role:item.role,baseGuidance:roleGuidance[item.role]||("Act as a specialist in "+item.role),assignment:item.task,output:item.output,score:item.score,issues:item.issues||[],owner:options.githubLogin||"",deviceId:options.deviceId||"",ask:(e,m,msg,t)=>ask(e,m,msg,t,0.1),model:master});
- }));
+ }
  const reports=scored.map(x=>"AGENT "+x.id+" | ROLE "+x.role+" | PARENT "+(x.parent||"principal")+" | DEPTH "+(x.depth||0)+" | SCORE "+(x.score===null?"unavailable":x.score+"/10")+"\n"+(x.output||x.error||"No result")+"\nReview flags: "+(x.issues||[]).join("; ")).join("\n\n---\n\n");
  const principalAnalysis=await principalAnalysisPromise;
  const draft=await ask(env,master,[{role:"system",content:"You are JARVIS's principal intelligence and final decision-maker. Apply the operating constitution:\n"+sharedSystem+"\nIndependent principal analysis completed in parallel with specialists:\n"+principalAnalysis+"\nSynthesize evidence, not majority vote. Consider every successful and failed agent, check original requirements, challenge your own conclusions, find remaining bugs and omissions, and distinguish verified facts from assumptions. Do not claim actions that agents did not perform. Give the user a clear useful answer."},{role:"user",content:"ORIGINAL REQUEST:\n"+latest+"\nGOAL: "+plan.goal+"\nSTRATEGY: "+plan.strategy+"\nAGENT RESULTS:\n"+reports}],1900,0.12);
