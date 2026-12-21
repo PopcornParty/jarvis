@@ -23,6 +23,6 @@ export async function onRequestPost({request,env}){
   await ensureSkillColumn(env.DB);
   const id=crypto.randomUUID(),now=Date.now();
   await env.DB.prepare("INSERT INTO agent_feedback (id,github_login,device_id,rating,comment,created_at,skill) VALUES (?,?,?,?,?,?,?)").bind(id,session.github_login,deviceId,rating,comment,now,skill).run();
-  return json({ok:true,lessonSaved:true,skill});
+  return json({ok:true,feedbackSaved:true,lessonSaved:false,skill});
  }catch(error){console.error("[JARVIS feedback]",error?.message||error);return json({error:"Feedback could not be saved."},500);}
 }
