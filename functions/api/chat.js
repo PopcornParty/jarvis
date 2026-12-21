@@ -65,7 +65,7 @@ export async function onRequestPost({request,env}) {
   if(useAgents){
    let progressCleanupDone=false;
    const onProgress=progressId&&env.DB?async progress=>{try{const now=Date.now();if(!progressCleanupDone){progressCleanupDone=true;try{await env.DB.prepare("DELETE FROM agent_progress WHERE expires_at<?").bind(now).run();}catch{}}await env.DB.prepare("INSERT INTO agent_progress (request_id,github_login,device_id,payload,updated_at,expires_at) VALUES (?,?,?,?,?,?) ON CONFLICT(request_id) DO UPDATE SET payload=excluded.payload,updated_at=excluded.updated_at,expires_at=excluded.expires_at WHERE json_extract(excluded.payload,'$.sequence') >= json_extract(agent_progress.payload,'$.sequence')").bind(progressId,session.github_login,deviceId,JSON.stringify(progress),now,now+15*60*1000).run();}catch(error){console.warn("[JARVIS progress write unavailable]",error?.message||error)}}:undefined;
-   const coordinated=await runMultiAgent(env,[{role:"system",content:system.join("\n\n")},...messages],agentLessons,{enabledRoles,onProgress,allowRecursive:!voiceMode});
+   const coordinated=await runMultiAgent(env,[{role:"system",content:system.join("\n\n")},...messages],agentLessons,{enabledRoles,onProgress,githubLogin:session.github_login,deviceId,voiceMode});
    if(!coordinated.reply?.trim())return Response.json({error:"The Master AI returned no usable answer. Please try again."},{status:502,headers});
    return Response.json({reply:coordinated.reply,assistant:"JARVIS",version:"0.9.0",mode:coordinated.mode,plan:coordinated.plan||null,workers:coordinated.workers||[],stats:coordinated.stats||null,quality:coordinated.quality||null},{status:200,headers});
   }
