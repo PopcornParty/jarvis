@@ -224,7 +224,7 @@ export async function onRequestPost({request,env}){
    {role:"user",content:"Goal: "+effectiveGoal+"\nFiles:\n"+files.map(f=>"--- FILE "+f.path+" ---\n"+f.content).join("\n\n")}
   ],6000);
   const changes=parseChanges(output);
-  if(!changes)return json({error:"The generated patch failed validation. No repository files were changed."},422);
+  if(!changes){await emitProgress("rejected","The generated patch failed validation. Nothing was changed.",{status:"failed"});return json({error:"The generated patch failed validation. No repository files were changed."},422);}
   if(autonomousPlan){
    await emitProgress("review","Independent Quality Reviewer is checking the proposed changes.");
    const review=await model(env,[
@@ -237,7 +237,7 @@ export async function onRequestPost({request,env}){
    if(verdict.approve!==true)throw Error("Independent reviewer rejected this proposal: "+(Array.isArray(verdict.issues)?verdict.issues.slice(0,4).join("; "):"quality checks failed"));
   }
   const original=new Map(files.map(f=>[f.path,f]));
-  if(changes.changes.some(x=>!original.has(x.path)||x.content===original.get(x.path).content))return json({error:"The model attempted an unreviewable or unchanged file set. No changes were made."},422);
+  if(changes.changes.some(x=>!original.has(x.path)||x.content===original.get(x.path).content)){await emitProgress("rejected","The generated patch contained an unreviewable or unchanged file. Nothing was changed.",{status:"failed"});return json({error:"The model attempted an unreviewable or unchanged file set. No changes were made."},422);}
   const branch=`jarvis/self-improve-${Date.now()}-${crypto.randomUUID().slice(0,8)}`;
   await gh(session.access_token,`/repos/${repo}/git/refs`,"POST",{ref:"refs/heads/"+branch,sha:ref.object.sha});
   branchCreated=branch;
