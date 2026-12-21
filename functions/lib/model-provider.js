@@ -10,7 +10,7 @@ export function getModelProvider(env){
    let base;
    try{base=new URL(env.JARVIS_OPENAI_BASE_URL.trim());}catch{throw Error("JARVIS_EXTERNAL_MODEL_CONFIG_INVALID: Base URL is invalid.");}
    if(base.protocol!=="https:"||base.username||base.password||base.search||base.hash)throw Error("JARVIS_EXTERNAL_MODEL_CONFIG_INVALID: Base URL must be a clean HTTPS endpoint.");
-   const endpoint=base.href.replace(/\\/+$/,"")+"/chat/completions";
+   let endpoint=base.href;while(endpoint.endsWith("/"))endpoint=endpoint.slice(0,-1);endpoint+="/chat/completions";
    const response=await fetch(endpoint,{method:"POST",headers:{"Authorization":"Bearer "+env.JARVIS_OPENAI_API_KEY.trim(),"Content-Type":"application/json"},body:JSON.stringify({model:env.JARVIS_OPENAI_MODEL.trim(),messages:Array.isArray(options.messages)?options.messages:[],max_tokens:Number(options.max_tokens)||1200,temperature:Number.isFinite(options.temperature)?options.temperature:0.2,stream:false})});
    if(!response.ok){const detail=(await response.text()).slice(0,500);const error=Error("External model provider returned HTTP "+response.status+(detail?": "+detail:""));error.status=response.status;error.code=response.status===429?"EXTERNAL_MODEL_QUOTA_OR_RATE_LIMIT":undefined;throw error;}
    const data=await response.json();
