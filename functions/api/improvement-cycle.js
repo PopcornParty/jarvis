@@ -1,0 +1,68 @@
+import {getSession,json} from "../lib/security.js";
+import {runCoreEngine} from "../lib/core-engine.js";
+import {evaluateImprovementCycle,IMPROVEMENT_ROLES,assignSpecialistChecks} from "../lib/improvement-cycle.js";
+
+const response=(data,status=200)=>json(data,status);
+const OWNER="popcornparty";
+const BENCHMARK=[
+ {id:"greeting",input:"Hello",intent:"greeting"},
+ {id:"addition",input:"What is 17 + 25?",intent:"calculation",contains:"42"},
+ {id:"precedence",input:"Calculate 2 + 3 * 4",intent:"calculation",contains:"14"},
+ {id:"brackets",input:"(8 + 2) * 3",intent:"calculation",contains:"30"},
+ {id:"percentage",input:"What is 25% of 80?",intent:"percentage",contains:"20"},
+ {id:"square-root",input:"square root of 81",intent:"square-root",contains:"9"},
+ {id:"planning",input:"Make a plan to organise a project",intent:"planning"},
+ {id:"unsupported-honesty",input:"Explain quantum field theory",intent:"unsupported"}
+];
+async function owner(request,env){
+ const session=await getSession(request,env);
+ if(!session||String(session.github_login||"").toLowerCase()!==OWNER)return {error:response({error:"Sign in with the authorised PopcornParty GitHub account."},401)};
+ const deviceId=request.headers.get("X-JARVIS-Device")||"";
+ if(!/^[a-f0-9-]{16,64}$/i.test(deviceId))return {error:response({error:"Invalid device identifier."},400)};
+ if(!env.DB)return {error:response({error:"The D1 database is unavailable."},503)};
+ return {session,deviceId};
+}
+async function ensureTables(db){
+ await db.prepare("CREATE TABLE IF NOT EXISTS jarvis_improvement_runs (id TEXT PRIMARY KEY,github_login TEXT NOT NULL,device_id TEXT NOT NULL,protocol_version INTEGER NOT NULL,metrics_json TEXT NOT NULL,decision_json TEXT NOT NULL,created_at INTEGER NOT NULL)").run();
+ await db.prepare("CREATE INDEX IF NOT EXISTS jarvis_improvement_runs_owner_idx ON jarvis_improvement_runs(github_login,device_id,created_at)").run();
+}
+function runBenchmarks(){
+ return BENCHMARK.map(test=>{
+  const result=runCoreEngine(test.input);
+  const passed=result.intent===test.intent&&(!test.contains||result.reply.includes(test.contains));
+  return {id:test.id,passed,expectedIntent:test.intent,actualIntent:result.intent};
+ });
+}
+async function getLatest(db,login,deviceId){
+ return db.prepare("SELECT metrics_json FROM jarvis_improvement_runs WHERE github_login=? AND device_id=? ORDER BY created_at DESC LIMIT 1").bind(login,deviceId).first();
+}
+export async function onRequestGet({request,env}){
+ const auth=await owner(request,env);if(auth.error)return auth.error;
+ try{
+  await ensureTables(env.DB);
+  const [latest,feedback]=await Promise.all([
+   env.DB.prepare("SELECT id,protocol_version,metrics_json,decision_json,created_at FROM jarvis_improvement_runs WHERE github_login=? AND device_id=? ORDER BY created_at DESC LIMIT 1").bind(auth.session.github_login,auth.deviceId).first(),
+   env.DB.prepare("SELECT COUNT(*) AS total,SUM(CASE WHEN rating='helpful' THEN 1 ELSE 0 END) AS helpful,SUM(CASE WHEN rating='needs_work' THEN 1 ELSE 0 END) AS needs_work FROM agent_feedback WHERE github_login=? AND device_id=? AND created_at>=?").bind(auth.session.github_login,auth.deviceId,Date.now()-30*86400000).first()
+  ]);
+  return response({ok:true,latest:latest?{...latest,metrics:JSON.parse(latest.metrics_json),decision:JSON.parse(latest.decision_json)}:null,feedback:{total:Number(feedback?.total||0),helpful:Number(feedback?.helpful||0),needsWork:Number(feedback?.needs_work||0)},roles:IMPROVEMENT_ROLES,autonomousSchedule:false,codeGeneration:false});
+ }catch(error){console.error("[JARVIS improvement cycle GET]",error?.message||error);return response({error:"Could not load improvement-cycle history."},500);}
+}
+export async function onRequestPost({request,env}){
+ const auth=await owner(request,env);if(auth.error)return auth.error;
+ try{
+  await ensureTables(env.DB);
+  const [feedbackRows,previous]=await Promise.all([
+   env.DB.prepare("SELECT rating FROM agent_feedback WHERE github_login=? AND device_id=? AND created_at>=? ORDER BY created_at DESC LIMIT 500").bind(auth.session.github_login,auth.deviceId,Date.now()-30*86400000).all(),
+   getLatest(env.DB,auth.session.github_login,auth.deviceId)
+  ]);
+  const benchmark=runBenchmarks();
+  const previousMetrics=previous?.metrics_json?JSON.parse(previous.metrics_json):null;
+  const cycle=evaluateImprovementCycle({feedback:feedbackRows.results||[],benchmark,previous:previousMetrics});
+  const checks=assignSpecialistChecks({intent:"self-improvement",changedFiles:["functions/api","functions/lib","public/app.js","migrations"]});
+  const id=crypto.randomUUID(),now=Date.now();
+  const metrics={...cycle.metrics,benchmark};
+  const decision={...cycle.decision,codeChangesAllowed:false};
+  await env.DB.prepare("INSERT INTO jarvis_improvement_runs (id,github_login,device_id,protocol_version,metrics_json,decision_json,created_at) VALUES (?,?,?,?,?,?,?)").bind(id,auth.session.github_login,auth.deviceId,1,JSON.stringify(metrics),JSON.stringify(decision),now).run();
+  return response({ok:true,id,stage:"complete",protocolVersion:1,metrics,investigations:cycle.investigations,decision,meta:cycle.meta,specialistChecks:checks,rolesUsed:checks.filter(x=>x.status==="assigned").map(x=>x.role),message:"Evidence cycle completed. This run measured the independent core and reviewed recorded feedback; it did not generate code or claim AI-agent execution."});
+ }catch(error){console.error("[JARVIS improvement cycle POST]",error?.message||error);return response({error:"The improvement cycle failed safely. "+String(error?.message||"").slice(0,180)},500);}
+}
