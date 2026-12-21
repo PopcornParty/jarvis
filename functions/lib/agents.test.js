@@ -16,7 +16,7 @@ test("parsePlan rejects malformed or empty plans",()=>{
 test("parsePlan caps team size and normalises unknown roles",()=>{
  const tasks=Array.from({length:12},(_,i)=>({id:"w"+i,role:"made-up-role",task:"Do independent work "+i}));
  const plan=parsePlan(JSON.stringify({tasks}));
- assert.equal(plan.tasks.length,8);
+ assert.equal(plan.tasks.length,12);
  assert.equal(plan.tasks[0].role,"domain-expert");
 });
 test("simple chat stays on the direct path",()=>{
@@ -50,8 +50,8 @@ test("parsePlan replaces empty and duplicate task identifiers",()=>{
 test("planner accepts specialist roles while enforcing the eight-worker cap",()=>{
  const roles=["architect","domain-expert","implementation-specialist","research-analyst","critic","security-reviewer","test-engineer","user-advocate","fact-checker","performance-engineer","accessibility-reviewer","data-engineer","api-integrator","documentation-writer","devops-engineer"];
  const plan=parsePlan(JSON.stringify({tasks:roles.map((role,i)=>({id:"r"+i,role,task:"Review "+role}))}));
- assert.equal(plan.tasks.length,8);
- assert.deepEqual(plan.tasks.map(x=>x.role),roles.slice(0,8));
+ assert.equal(plan.tasks.length,12);
+ assert.deepEqual(plan.tasks.map(x=>x.role),roles.slice(0,12));
 });
 
 test("disabled optional roles are excluded while quality safeguards remain enabled",()=>{
@@ -61,34 +61,28 @@ test("disabled optional roles are excluded while quality safeguards remain enabl
  assert.equal(plan.tasks[0].role,"architect");
  assert.equal(plan.tasks[1].role,"architect");
 });
-test("multi-agent run reports real worker progress and run statistics",async()=>{
- const events=[];let delegationCount=0;
- const env={AI:{async run(model,payload){
+test("flat specialist team runs alongside the principal and reports progress",async()=>{
+ const events=[];
+ const env={AI:{async run(_model,payload){
   const system=payload.messages[0]?.content||"";
   if(system.includes("principal intelligence. Identify the actual goal"))return {response:JSON.stringify({goal:"Answer request",strategy:"Use one specialist",tasks:[{id:"arch",role:"architect",task:"Identify the architecture"}]})};
+  if(system.includes("principal JARVIS intelligence. Independently analyse"))return {response:"Independent principal analysis: preserve the existing API contract."};
   if(system.includes("task-specific JARVIS specialist agent"))return {response:"The architecture should preserve the existing API contract."};
   if(system.includes("Independently score this specialist result"))return {response:JSON.stringify({score:9,issues:[]})};
   if(system.includes("principal intelligence and final decision-maker"))return {response:"Preserve the existing API contract and add regression coverage."};
   if(system.includes("Independently audit the final answer"))return {response:JSON.stringify({score:9,issues:[]})};
-  if(system.includes("delegation supervisor")){delegationCount++;const tasks=delegationCount===1?[{id:"child-review",role:"contract-reviewer",guidance:"Review API compatibility and edge cases.",task:"Independently check the API contract risks.",success:"List concrete compatibility risks."}]:delegationCount===2?[{id:"grandchild-test",role:"regression-test-designer",guidance:"Design regression tests for API compatibility.",task:"Create test cases for the identified contract risks.",success:"Give concrete test inputs and expected outcomes."}]:[];return {response:JSON.stringify({tasks})};}
-  throw Error("Unexpected model stage: "+system.slice(0,80));
+  throw Error("Unexpected model stage: "+system.slice(0,100));
  }}};
  const result=await runMultiAgent(env,[{role:"system",content:"Use rigorous reasoning."},{role:"user",content:"Please design a substantial change while preserving the existing API and tests."}],[],{enabledRoles:["architect"],onProgress:event=>events.push(event)});
- assert.equal(result.stats.planned,3,JSON.stringify({stats:result.stats,delegationCount,events:events.map(event=>({stage:event.stage,message:event.message}))}));
- assert.equal(result.stats.completed,3);
- assert.equal(result.stats.children,2);
- assert.equal(result.stats.generations,2);
- const child=result.agents.find(agent=>agent.depth===1);
- const grandchild=result.agents.find(agent=>agent.depth===2);
- assert.equal(child.parent,"arch");
- assert.equal(grandchild.parent,child.id);
+ assert.equal(result.stats.planned,1);
+ assert.equal(result.stats.completed,1);
+ assert.equal(result.stats.children,0);
+ assert.equal(result.stats.generations,0);
+ assert.equal(result.stats.parallel_principal,true);
  assert.equal(result.stats.failed,0);
  assert.equal(result.workers[0].status,"completed");
  assert.ok(events.some(event=>event.stage==="planning"));
  assert.ok(events.some(event=>event.stage==="agent-start"&&event.agents?.some(agent=>agent.status==="running")));
- assert.ok(events.some(event=>event.stage==="delegation-planning"));
- assert.ok(events.filter(event=>event.stage==="agent-created").length===2);
- assert.ok(events.some(event=>event.stage==="agent-created"&&event.agents?.some(agent=>agent.depth===2)));
  assert.ok(events.some(event=>event.stage==="evaluation"));
  assert.equal(events.at(-1).stage,"complete");
 });
@@ -99,6 +93,7 @@ test("voice-mode orchestration keeps the original fixed team without recursive s
  const env={AI:{async run(_model,payload){
   const system=payload.messages[0]?.content||"";
   if(system.includes("principal intelligence. Identify the actual goal"))return {response:JSON.stringify({goal:"Voice request",strategy:"One specialist",tasks:[{id:"voice-arch",role:"architect",task:"Answer the voice request"}]})};
+  if(system.includes("principal JARVIS intelligence. Independently analyse"))return {response:"Independent concise voice analysis."};
   if(system.includes("task-specific JARVIS specialist agent"))return {response:"A concise voice-safe answer."};
   if(system.includes("Independently score this specialist result"))return {response:JSON.stringify({score:9,issues:[]})};
   if(system.includes("principal intelligence and final decision-maker"))return {response:"A concise voice-safe answer."};
@@ -106,7 +101,7 @@ test("voice-mode orchestration keeps the original fixed team without recursive s
   if(system.includes("delegation supervisor")){delegationCalls++;return {response:JSON.stringify({tasks:[{id:"must-not-run",role:"child",guidance:"Do more work.",task:"Spawn a child agent for this voice request."}]})};}
   throw Error("Unexpected voice-mode model stage: "+system.slice(0,80));
  }}};
- const result=await runMultiAgent(env,[{role:"system",content:"Original voice system prompt."},{role:"user",content:"Please explain this substantial technical issue clearly and briefly for voice chat."}],[],{enabledRoles:["architect"],allowRecursive:false});
+ const result=await runMultiAgent(env,[{role:"system",content:"Original voice system prompt."},{role:"user",content:"Please explain this substantial technical issue clearly and briefly for voice chat."}],[],{enabledRoles:["architect"],voiceMode:true});
  assert.equal(result.stats.planned,1);
  assert.equal(result.stats.children,0);
  assert.equal(delegationCalls,0);
