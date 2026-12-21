@@ -111,6 +111,24 @@ export function evaluateImprovementCycle({
   };
 }
 
+
+/** Group deterministic benchmark outcomes into skills so progress is attributable. */
+export function summarizeSkillBenchmarks(cases=[]) {
+  const groups={calculations:["addition","precedence","brackets"],planning:["planning"],reasoning:["unsupported-honesty"],conversation:["greeting"]};
+  return Object.entries(groups).map(([skill,ids])=>{
+    const selected=cases.filter(item=>ids.includes(item.id)&&typeof item.passed==="boolean");
+    const passed=count(selected,item=>item.passed);
+    return {skill,cases:selected.length,passed,failed:selected.length-passed,passRate:selected.length?passed/selected.length:null};
+  });
+}
+export function compareSkillBenchmarks(current=[],previous=[]) {
+ return current.map(item=>{
+  const prior=previous.find(x=>x.skill===item.skill);
+  const previousRate=Number.isFinite(prior?.passRate)?prior.passRate:null;
+  return {...item,previousPassRate:previousRate,trend:item.passRate===null||previousRate===null?"unknown":item.passRate>previousRate?"improving":item.passRate<previousRate?"regressing":"stable"};
+ });
+}
+
 /** Every role gets an explicit remit; relevance determines whether it has work. */
 export function assignSpecialistChecks({intent="unknown",changedFiles=[]}={}) {
   const files = changedFiles.map(x => String(x).toLowerCase());
