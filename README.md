@@ -19,7 +19,8 @@ The code deploys from `main`, but private features remain unavailable until thes
    - `migrations/0001_initial.sql`
    - `migrations/0002_device_memory.sql`
    - `migrations/0004_agent_learning.sql`
-   Migration 0004 creates the feedback and owner-approved lesson tables used by the multi-agent learning feedback endpoint. Do not skip it. There is no 0003 migration in this repository.
+   - `migrations/0005_agent_controls.sql`
+   Migration 0004 creates the feedback and owner-approved lesson tables. Migration 0005 adds per-device specialist settings and short-lived live-progress records. Do not skip either migration. There is no 0003 migration in this repository.
 3. In Pages > jarvis > Settings > Functions > D1 database bindings, add binding name `DB` and select `jarvis-db`. Apply it to Production (and Preview if wanted).
 4. In Pages > Settings > Functions, bind the Cloudflare Workers AI binding as `AI`.
 5. Create a GitHub OAuth App. Set its Authorization callback URL to `https://jarvis-2ct.pages.dev/api/auth/callback`. Homepage URL: `https://jarvis-2ct.pages.dev/`.
@@ -31,7 +32,7 @@ GitHub OAuth requests `repo` and `workflow` scopes. GitHub will show the permiss
 ## Features and safety
 - Chat and browser-provided speech input/output. Voice availability depends on browser and device support; it is not a server-side speech service.
 - Multi-agent orchestration for substantial requests: a principal model plans work for up to eight specialist roles, workers run concurrently, results are independently evaluated, and the principal synthesises the answer. The planner chooses a task-appropriate subset; the 15 available role definitions are not 15 always-running agents.
-- Helpful / Needs Work feedback is owner-only. A specific correction can be saved as an owner-approved lesson, scoped to the current device and capped at 30 lessons. Lessons are retrieved as contextual guidance; they do not fine-tune model weights or rewrite source code.
+- The Agent Team screen lets the owner enable or disable optional specialist roles per device. Independent critic, security-reviewer and test-engineer roles remain enabled as quality safeguards.\n- During orchestration, the chat displays live planning, worker status, evaluation and completion updates. The Agent Team screen shows actual completed/failed worker counts and elapsed time.\n- Helpful / Needs Work feedback is owner-only. A specific correction can be saved as an owner-approved lesson, scoped to the current device and capped at 30 lessons. Lessons are retrieved as contextual guidance; they do not fine-tune model weights or rewrite source code.
 - Specialist reports are advisory. Workers have no independent GitHub credentials or execution tools. A report is not proof that code was changed, tested or deployed.
 - Web research is owner-authenticated and searches public DuckDuckGo results. Search results are leads; open and verify original sources. This is not a full browser or crawler.
 - Coding workspace lists authorised repositories, reads one text file at a time, and submits a complete replacement as a new branch and draft pull request after explicit confirmation. It is a constrained file editor, not a general shell or autonomous project runner.
