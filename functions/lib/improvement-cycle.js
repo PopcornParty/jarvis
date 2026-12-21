@@ -42,6 +42,7 @@ export function evaluateImprovementCycle({
     : passRate > previousRate ? "improving"
     : passRate < previousRate ? "regressing" : "stable";
 
+  const hasBaseline = previousRate !== null;
   const investigations = [];
   if (!sufficientFeedback) investigations.push({
     area:"feedback-quality", priority:"normal",
@@ -69,7 +70,6 @@ export function evaluateImprovementCycle({
     reason:"The benchmark pass rate fell versus the previous recorded cycle; inspect evaluator drift and recent changes."
   });
 
-  const hasBaseline = previousRate !== null;
   const promotion = sufficientBenchmark && failed === 0 && hasBaseline && trend !== "regressing"
     ? "eligible-for-reviewed-promotion"
     : "blocked";
