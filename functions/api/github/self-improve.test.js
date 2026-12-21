@@ -119,3 +119,61 @@ test("self-improvement deletes its temporary branch when a later GitHub step fai
   assert.ok(calls.some(x=>x.method==="DELETE"&&x.path.startsWith("/repos/PopcornParty/jarvis/git/refs/heads/")));
  }finally{globalThis.fetch=originalFetch;}
 });
+
+
+test("recursive research team creates, runs and logs child and grandchild agents",async()=>{
+ const {runRecursiveAgents}=await import("./self-improve.js");
+ const events=[];let planningCalls=0,childCalls=0;
+ const result=await runRecursiveAgents({
+  parents:[{role:"Code Auditor",report:"Found an API contract issue.",status:"completed"}],
+  repoMap:"functions/lib/agents.js",codeContext:"export const example = true;",
+  maxAgents:8,maxDepth:3,
+  onProgress:event=>events.push(event),
+  modelCall:async(messages)=>{
+   const system=messages[0]?.content||"";
+   if(system.includes("delegation supervisor")){
+    planningCalls++;
+    const tasks=planningCalls===1?[{role:"contract-reviewer",guidance:"Review API compatibility and boundary cases.",task:"Check compatibility for the public chat response.",success:"List contract risks."}]:
+     planningCalls===2?[{role:"regression-test-designer",guidance:"Design tests for the API compatibility findings.",task:"Create regression tests for the response contract.",success:"Give test inputs and expected results."}]:[];
+    return JSON.stringify({tasks});
+   }
+   if(system.includes("newly spawned")){
+    childCalls++;
+    return "Independent findings from child "+childCalls;
+   }
+   throw Error("Unexpected agent stage: "+system.slice(0,80));
+  }
+ });
+ assert.equal(result.agents.length,3);
+ assert.equal(result.reports.length,2);
+ assert.equal(result.agents[1].parent,"parent-1");
+ assert.equal(result.agents[2].parent,"child-2");
+ assert.equal(result.agents[2].depth,2);
+ assert.ok(result.agents.every(agent=>agent.status==="completed"));
+ assert.equal(planningCalls,3);
+ assert.equal(childCalls,2);
+ assert.equal(events.filter(event=>event.stage==="agent-start").length,2);
+ assert.equal(events.filter(event=>event.stage==="agent-complete").length,2);
+});
+
+test("recursive research team respects total agent and generation limits",async()=>{
+ const {runRecursiveAgents}=await import("./self-improve.js");
+ let calls=0;
+ const result=await runRecursiveAgents({
+  parents:[{role:"Auditor",report:"Many findings."},{role:"Teacher",report:"More findings."}],
+  maxAgents:3,maxDepth:3,
+  modelCall:async messages=>{
+   if((messages[0]?.content||"").includes("delegation supervisor")){
+    calls++;
+    return JSON.stringify({tasks:[
+     {role:"specialist-a",guidance:"Investigate a separate bounded issue.",task:"Investigate distinct issue A."},
+     {role:"specialist-b",guidance:"Investigate another bounded issue.",task:"Investigate distinct issue B."}
+    ]});
+   }
+   return "Completed child investigation.";
+  }
+ });
+ assert.equal(result.agents.length,3);
+ assert.equal(result.reports.length,1);
+ assert.equal(calls,2);
+});
