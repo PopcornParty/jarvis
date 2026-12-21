@@ -35,7 +35,7 @@ test("parsePlan sanitises IDs and bounds task fields",()=>{
  assert.equal(plan.tasks[0].task.length,1800);
  assert.equal(plan.tasks[0].success.length,350);
 });
-test("latest user message controls orchestration routing",()=>{
+test("concise substantial coding requests enter the specialist workflow",()=>{\n assert.equal(shouldOrchestrate([{role:"user",content:"Build a calculator app"}]),true);\n assert.equal(shouldOrchestrate([{role:"user",content:"Fix the bug in my script"}]),true);\n assert.equal(shouldOrchestrate([{role:"user",content:"Add dark mode to my website"}]),true);\n});\ntest("short ordinary questions stay on the direct path",()=>{\n assert.equal(shouldOrchestrate([{role:"user",content:"What is a JavaScript function?"}]),false);\n assert.equal(shouldOrchestrate([{role:"user",content:"Can you fix this?"}]),false);\n assert.equal(shouldOrchestrate([{role:"user",content:"Hi"}]),false);\n});\ntest("latest user message controls orchestration routing",()=>{
  assert.equal(shouldOrchestrate([{role:"user",content:"Hi"},{role:"assistant",content:"Let me code a long thing"}]),false);
  assert.equal(shouldOrchestrate([{role:"user",content:"Please help me fix and debug this large repository project with a complete implementation and regression tests."}]),true);
 });
