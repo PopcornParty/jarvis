@@ -226,7 +226,17 @@ async function runAutoImprovement(){
    logAuto("Research phase started","The server is beginning external research, independent specialist reviews and implementation. Live server events will appear below.");
    let progressTimer=null,progressBusy=false,seenProgress=0;const progressId=crypto.randomUUID();
    progressTimer=setInterval(async()=>{if(progressBusy)return;progressBusy=true;try{const snapshot=await api("/api/agent-progress?id="+encodeURIComponent(progressId));const p=snapshot.progress;if(p){for(const event of (p.events||[])){if(event.sequence>seenProgress){seenProgress=event.sequence;logAuto(event.stage,event.message);}}}}catch{}finally{progressBusy=false}},900);
+   let trainingPoll=null,trainingBusy=false,trainingSeen=0;
+   const trainingRunId=crypto.randomUUID();
    try{
+    logAuto("Self-audit and prompt improvement started","All enabled specialist agents are reviewing the live JARVIS code, identifying defects and updating their persistent specialist playbooks. The Master prompt is independently reviewed before it is saved.");
+    trainingPoll=setInterval(async()=>{if(trainingBusy)return;trainingBusy=true;try{const snapshot=await api("/api/self-training");for(const event of (snapshot.events||[])){if(Number(event.sequence)>trainingSeen){trainingSeen=Number(event.sequence);logAuto("TRAINING · "+event.stage,event.message);}}}catch(error){logAuto("Training status retry",error.message)}finally{trainingBusy=false}},2500);
+    const training=await api("/api/self-training",{method:"POST",body:JSON.stringify({runId:trainingRunId})});
+    if(trainingPoll){clearInterval(trainingPoll);trainingPoll=null;}
+    autoStats.agentRuns+=Number(training.agents_trained||0)+Number(training.agents_failed||0);
+    autoStats.researchSources+=Number(training.sources_found)||0;
+    logAuto("Master prompt improved and reviewed",training.summary+" · Prompt v"+training.version+" · Independent score "+training.quality_score+"/10 · "+training.agents_trained+" specialists succeeded, "+training.agents_failed+" failed.");
+    logAuto("Code audit starting","The specialist team is now searching the current GitHub repository for reproducible bugs and the highest-value safe fix. It will implement source and regression-test changes.");
     const result=await api("/api/github/self-improve",{method:"POST",body:JSON.stringify({repo:"PopcornParty/jarvis",autonomous:true,progressId})});
     autoStats.cycles++;
     if(result.pull_request&&!result.pending)autoStats.prs++;
@@ -238,8 +248,8 @@ async function runAutoImprovement(){
     logAuto(result.pending?"Waiting for CI / automatic deployment":result.pull_request?"Verified update queued":"Improvement cycle complete",(result.category||"Update")+": "+(result.goal||result.summary)+" · "+(result.research_count||0)+" web sources · "+team,result.pull_request,result.number);
     $("#autoStatus").textContent=result.pending?"Waiting for the previous update to pass CI and auto-merge.":result.pull_request?"Update #"+result.number+" is being tested and will merge automatically only if all checks pass.":"No safe code proposal was created.";
    }catch(error){
-    autoStats.failed++;logAuto("Cycle "+autoCycle+" failed",error.message+" · No completed agent or research counts were added for this failed request.");$("#autoStatus").textContent="Cycle "+autoCycle+" encountered an issue: "+error.message;
-   }finally{if(progressTimer)clearInterval(progressTimer)}
+    autoStats.failed++;logAuto("Cycle "+autoCycle+" failed",error.message+" · The existing saved prompt and live code remain unchanged unless their independent checks passed.");$("#autoStatus").textContent="Cycle "+autoCycle+" encountered an issue: "+error.message;
+   }finally{if(trainingPoll)clearInterval(trainingPoll);if(progressTimer)clearInterval(progressTimer)}
    saveAutoState();renderAuto();
    if(!autoStopRequested){await delay(12000);await waitIfPaused()}
   }
