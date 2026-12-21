@@ -83,8 +83,8 @@ export async function runMultiAgent(env,messages,lessons=[],options={}){
    try{
     const prompt=["You are a task-specific JARVIS specialist agent. You are a real model invocation assigned one bounded task.",sharedSystem,formatSpecialistContext(specialistTraining.get(item.role)),item.guidance||AGENT_ROLE_GUIDANCE[item.role]||("Act as a specialist in "+item.role+"."),"Complete only your assignment. Be rigorous and honest. Do not claim browsing, testing, execution or file changes unless actually performed. Identify evidence, assumptions and unresolved risks.",prefs.length?"Relevant owner preference context:\n"+prefs.join("\n"):""].join("\n\n");
     const output=await timed(ask(env,assignedModel,[{role:"system",content:prompt},{role:"user",content:"Overall goal:\n"+plan.goal+"\nYour assignment:\n"+item.task+"\nSuccess criteria:\n"+item.success+"\nParent agent findings:\n"+(item.parent_result||"No parent result supplied.")+"\nContext:\n"+context}],1200));
-    a.status="completed";completed++;results.push({...item,output});await emit("agent-complete",a.role+" completed its assigned task.");
-   }catch(e){a.status="failed";failed++;results.push({...item,output:"",error:clip(e?.message||e,220)});await emit("agent-failed",a.role+" failed: "+clip(e?.message||e,160));}
+    a.status="completed";completed++;results.push({...item,model:assignedModel,output});await emit("agent-complete",a.role+" completed its assigned task.");
+   }catch(e){a.status="failed";failed++;results.push({...item,model:assignedModel,output:"",error:clip(e?.message||e,220)});await emit("agent-failed",a.role+" failed: "+clip(e?.message||e,160));}
   }}
   await Promise.all(Array.from({length:Math.min(concurrency,batch.length)},lane));
  }
