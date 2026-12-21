@@ -89,7 +89,7 @@ export async function runMultiAgent(env,messages,lessons=[],options={}){
     for(const t of parsed.tasks.slice(0,2)){
      if(agents.length>=MAX_AGENTS)break;
      const task=clip(t.task,1200).trim(),guidance=clip(t.guidance,1000).trim(),role=clip(t.role,48).toLowerCase().replace(/[^a-z0-9 -]/g,"").trim().replace(/\s+/g,"-");
-     if(!task||!guidance||!role){await emit("delegation-skipped","Rejected an incomplete child-agent proposal from "+parent.role+".");continue;}
+     if(!task||!guidance||!role){await emit("delegation-skipped","Rejected incomplete child proposal from "+parent.role+" (task="+Boolean(task)+", guidance="+Boolean(guidance)+", role="+Boolean(role)+").");continue;}
      const id=clip(t.id||("child-"+(agents.length+candidates.length+1)),40).replace(/[^a-z0-9_-]/gi,"")||("child-"+(agents.length+candidates.length+1));
      if(agents.some(x=>x.id===id)||agents.some(x=>x.parent===parent.id&&x.role===role)){await emit("delegation-skipped","Rejected duplicate child-agent proposal from "+parent.role+".");continue;}
      const child={id,role,guidance,task,success:clip(t.success,300),depth:parent.depth+1,parent:parent.id};
