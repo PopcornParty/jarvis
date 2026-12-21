@@ -106,7 +106,7 @@ export async function onRequestPost({request,env}){
   const p=parseObject(generated),promptText=clean(p?.prompt_text,7000);
   if(!p||promptText.length<100)throw Error("Master Prompt Engineer did not produce a valid prompt; no master prompt was replaced.");
   const qualityReview=await call(env,env.JARVIS_CRITIC_MODEL||"@cf/mistralai/mistral-small-3.1-24b-instruct",[
-   {role:"system",content:"You are an independent quality evaluator. You did not generate this prompt. Compare it with the existing master prompt and score correctness, usefulness, testability, safety preservation, and whether it adds concrete capability rather than vague claims. Reject regressions and self-congratulation. Return ONLY JSON {\\"score\\":0-10,\\"issues\\":[\\"...\\"]}."},
+   {role:"system",content:"You are an independent quality evaluator. You did not generate this prompt. Compare it with the existing master prompt and score correctness, usefulness, testability, safety preservation, and whether it adds concrete capability rather than vague claims. Reject regressions and self-congratulation. Return JSON with a numeric score from 0 to 10 and an issues array."},
    {role:"user",content:"EXISTING PROMPT:\\n"+(prior?.prompt_text||"None")+
     "\\nPROPOSED PROMPT:\\n"+promptText+
     "\\nSPECIALIST FINDINGS:\\n"+reports+
