@@ -189,7 +189,7 @@ function renderAuto(){
  $("#autoPause").disabled=!autoRunning;$("#autoPause").textContent=autoPaused?"RESUME":"PAUSE";
  $("#autoStop").disabled=!autoRunning;
  const log=$("#autoLog");log.replaceChildren();
- if(!autoLog.length){const p=document.createElement("p");p.className="tool-help";p.textContent="Autonomous research, agent activity and draft pull requests will appear here.";log.append(p)}
+ if(!autoLog.length){const p=document.createElement("p");p.className="tool-help";p.textContent="Autonomous research, specialist activity, tests and automatic update links will appear here.";log.append(p)}
  for(const item of autoLog){const row=document.createElement("div");row.className="auto-log-item";const title=document.createElement("b");title.textContent=item.title;const detail=document.createElement("p");detail.textContent=item.detail;const time=document.createElement("small");time.textContent=item.time;row.append(title,detail,time);if(item.url){const a=document.createElement("a");a.href=item.url;a.target="_blank";a.rel="noopener noreferrer";a.textContent="Open update PR #"+item.number;row.append(a)}log.append(row)}
 }
 function logAuto(title,detail,url="",number=""){autoLog.push({title,detail,url,number,time:new Date().toLocaleTimeString()});autoLog=autoLog.slice(-100);saveAutoState();renderAuto()}
@@ -231,10 +231,10 @@ async function runAutoImprovement(){
     autoStats.cycles++;
     if(result.pull_request&&!result.pending)autoStats.prs++;
     const teamList=result.agents||[];autoStats.agentRuns+=teamList.length;autoStats.researchSources+=Number(result.research_count)||0;
-    const instructionFiles=(result.files||[]).filter(path=>path==="functions/lib/agents.js"||path==="functions/lib/knowledge.js"||path==="functions/lib/principal.js");
+    const instructionFiles=(result.files||[]).filter(path=>["functions/lib/agents.js","functions/lib/knowledge.js","functions/lib/principal.js","functions/lib/specialists.js","public/agents.js","functions/api/chat.js"].includes(path));
     autoStats.instructionUpdates+=instructionFiles.length;if(instructionFiles.length)autoStats.agent++;
-    const team=teamList.join(", ");
-    if(result.agent_tree?.length)logAuto("Recursive agent tree",result.agent_tree.map(x=>x.role+" ← "+(x.parent_role||x.parent||"principal")).join(" · "));
+    const team=teamList.map(agent=>typeof agent==="string"?agent:(agent.role||"Specialist")+" ("+(agent.model||"model unavailable")+") "+(agent.status||"")).join(", ");
+    if(team)logAuto("Specialist model results",team);
     logAuto(result.pending?"Waiting for CI / automatic deployment":result.pull_request?"Verified update queued":"Improvement cycle complete",(result.category||"Update")+": "+(result.goal||result.summary)+" · "+(result.research_count||0)+" web sources · "+team,result.pull_request,result.number);
     $("#autoStatus").textContent=result.pending?"Waiting for the previous update to pass CI and auto-merge.":result.pull_request?"Update #"+result.number+" is being tested and will merge automatically only if all checks pass.":"No safe code proposal was created.");
    }catch(error){
@@ -243,8 +243,8 @@ async function runAutoImprovement(){
    saveAutoState();renderAuto();
    if(!autoStopRequested){await delay(12000);await waitIfPaused()}
   }
-  $("#autoStatus").textContent="Stopped safely after the current improvement request. Completed draft PRs remain available for review.";
-  logAuto("Run stopped","No further cycles will start. Nothing was merged or deployed.");
+  $("#autoStatus").textContent="Stopped safely after the current improvement request. Any update already queued will continue through automated checks.";
+  logAuto("Run stopped","No further improvement cycles will start; queued updates continue through their test and deployment pipeline.");
  }finally{autoRunning=false;autoPaused=false;autoStopRequested=false;renderAuto()}
 }
 readAutoState();renderAuto();
