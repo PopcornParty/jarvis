@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {evaluateImprovementCycle,assignSpecialistChecks,IMPROVEMENT_ROLES,CYCLE_STAGES} from "./improvement-cycle.js";
+import {evaluateImprovementCycle,assignSpecialistChecks,IMPROVEMENT_ROLES,CYCLE_STAGES,summarizeSkillBenchmarks,compareSkillBenchmarks} from "./improvement-cycle.js";
 
 test("cycle blocks promotion without sufficient evidence",()=>{
  const result=evaluateImprovementCycle();
@@ -50,4 +50,14 @@ test("first clean run cannot qualify without a comparison baseline",()=>{
  assert.equal(result.metrics.trend,"unknown");
  assert.equal(result.decision.promotion,"blocked");
  assert.ok(result.investigations.some(x=>x.area==="baseline"));
+});
+
+test("skill benchmark scores are attributable and compared against prior cycles",()=>{
+ const cases=[{id:"addition",passed:true},{id:"precedence",passed:false},{id:"brackets",passed:true},{id:"planning",passed:true},{id:"greeting",passed:true}];
+ const current=summarizeSkillBenchmarks(cases);
+ assert.deepEqual(current.find(x=>x.skill==="calculations"),{skill:"calculations",cases:3,passed:2,failed:1,passRate:2/3});
+ const compared=compareSkillBenchmarks(current,[{skill:"calculations",passRate:1},{skill:"planning",passRate:0.5}]);
+ assert.equal(compared.find(x=>x.skill==="calculations").trend,"regressing");
+ assert.equal(compared.find(x=>x.skill==="planning").trend,"improving");
+ assert.equal(compared.find(x=>x.skill==="conversation").trend,"unknown");
 });
