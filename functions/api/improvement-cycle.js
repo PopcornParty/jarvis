@@ -45,7 +45,8 @@ async function updateSkillLearning(db,login,deviceId,since,now){
  }
  return results;
 }
-\nfunction runBenchmarks(){
+
+function runBenchmarks(){
  return BENCHMARK.map(test=>{
   const result=runCoreEngine(test.input);
   const passed=result.intent===test.intent&&(!test.contains||result.reply.includes(test.contains));
@@ -61,7 +62,7 @@ export async function onRequestGet({request,env}){
   await ensureTables(env.DB);
   const [latest,feedback,skills]=await Promise.all([
    env.DB.prepare("SELECT id,protocol_version,metrics_json,decision_json,created_at FROM jarvis_improvement_runs WHERE github_login=? AND device_id=? ORDER BY created_at DESC LIMIT 1").bind(auth.session.github_login,auth.deviceId).first(),
-   env.DB.prepare("SELECT COUNT(*) AS total,SUM(CASE WHEN rating='helpful' THEN 1 ELSE 0 END) AS helpful,SUM(CASE WHEN rating='needs_work' THEN 1 ELSE 0 END) AS needs_work FROM agent_feedback WHERE github_login=? AND device_id=? AND created_at>=?").bind(auth.session.github_login,auth.deviceId,since).first(),
+   env.DB.prepare("SELECT COUNT(*) AS total,SUM(CASE WHEN rating='helpful' THEN 1 ELSE 0 END) AS helpful,SUM(CASE WHEN rating='needs_work' THEN 1 ELSE 0 END) AS needs_work FROM agent_feedback WHERE github_login=? AND device_id=? AND created_at>=?").bind(auth.session.github_login,auth.deviceId,Date.now()-30*86400000).first(),
    env.DB.prepare("SELECT skill,helpful_count,needs_work_count,lesson,updated_at FROM jarvis_skill_learning WHERE github_login=? AND device_id=? ORDER BY skill").bind(auth.session.github_login,auth.deviceId).all()
   ]);
   return response({ok:true,latest:latest?{...latest,metrics:JSON.parse(latest.metrics_json),decision:JSON.parse(latest.decision_json)}:null,feedback:{total:Number(feedback?.total||0),helpful:Number(feedback?.helpful||0),needsWork:Number(feedback?.needs_work||0)},skillLearning:skills.results||[],roles:IMPROVEMENT_ROLES,autonomousSchedule:false,codeGeneration:false});
@@ -72,7 +73,7 @@ export async function onRequestPost({request,env}){
  try{
   await ensureTables(env.DB);
   const since=Date.now()-30*86400000;\n  const [feedbackRows,previous]=await Promise.all([
-   env.DB.prepare("undefined").bind(auth.session.github_login,auth.deviceId,Date.now()-30*86400000).all(),
+   env.DB.prepare("SELECT rating FROM agent_feedback WHERE github_login=? AND device_id=? AND created_at>=? ORDER BY created_at DESC LIMIT 500").bind(auth.session.github_login,auth.deviceId,since).all(),
    getLatest(env.DB,auth.session.github_login,auth.deviceId)
   ]);
   const benchmark=runBenchmarks();
